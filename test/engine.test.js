@@ -49,7 +49,7 @@ test('编号：带前缀、只写名字都认；讯飞照旧；带前缀但不�
   assert.equal(parseVoice('晓晓').id, 'zh-CN-XiaoxiaoNeural')
   assert.equal(parseVoice('ming:灵小雅').engine, 'ming')
   assert.equal(parseVoice('灵阅川').id, '灵阅川_中性')
-  assert.deepEqual(parseVoice('聆飞瀚'), { engine: 'xfyun', id: 'x6_lingfeihan_pro', name: '聆飞瀚' })
+  assert.deepEqual(parseVoice('聆飞瀚'), { engine: 'xfyun', provider: 'xfyun', id: 'x6_lingfeihan_pro', name: '聆飞瀚' })
   assert.equal(parseVoice('xfyun:x6_lingfeihan_pro').id, 'x6_lingfeihan_pro')
   assert.throws(() => parseVoice('edge:nope'), /没有这个音色/)
 })
@@ -437,4 +437,60 @@ test('来源勾选：插件自己也只用勾选了的，默认音色跟着换',
   } finally {
     await updateSettings({ useXfyun: true, useEdge: true, useMing: true, defaultVcn: '' }, env)
   }
+})
+
+test('来源注册：三家各有方向和能力；加一家不用改别处，音色、勾选、对外开放、合成都认它', async () => {
+  const { env, deps } = await setup()
+  const registry = await import('../lib/engine/registry.js')
+  assert.deepEqual(registry.providers().map((p) => [p.id, p.kind]), [['xfyun', 'cloud-paid'], ['edge', 'cloud-free'], ['ming', 'local']])
+  assert.equal(registry.hasCapability('xfyun', 'readings'), true)
+  assert.equal(registry.hasCapability('edge', 'clone'), false)
+  assert.throws(() => registry.registerProvider({ id: 'edge', kind: 'local' }), /已经有/)
+  assert.throws(() => registry.registerProvider({ id: 'x', kind: 'nope' }), /kind/)
+
+  // 一家假的本机来源：会克隆，只写这一个对象
+  const calls = []
+  const remove = registry.registerProvider({
+    id: 'clone',
+    name: '克隆',
+    kind: 'local',
+    note: '测试用',
+    capabilities: { clone: true },
+    setup: { type: 'external' },
+    status: () => ({ ready: true }),
+    voices: () => [{ id: 'me', name: '我的声音', gender: 'male', lang: 'zh' }],
+    findVoice: (text) => (text === 'me' || text === '我的声音' ? { id: 'me', name: '我的声音', raw: { id: 'me', name: '我的声音', gender: 'male', lang: 'zh' } } : null),
+    synthesize: async ({ text, voice }) => { calls.push({ text, voice }); return { pcm: Buffer.alloc(32000), sampleRate: 16000 } },
+  })
+  try {
+    assert.equal(parseVoice('我的声音').provider, 'clone')
+    assert.equal(parseVoice('clone:me').id, 'me')
+    assert.throws(() => parseVoice('clone:nobody'), /没有这个音色/)
+    assert.equal(listAllVoices({ engine: 'clone' }).voices[0].id, 'clone:me')
+    const summary = registry.providerSummaries(env).find((p) => p.id === 'clone')
+    assert.deepEqual([summary.on, summary.open, summary.capabilities.clone, summary.share], [true, true, true, null])
+    const r = await synthesizeAny({ voice: '我的声音', text: '你好', format: 'wav' }, deps)
+    assert.deepEqual([r.engine, r.voice, r.charged], ['clone', 'clone:me', 0])
+    assert.deepEqual(calls, [{ text: '你好', voice: 'me' }])
+    assert.ok(r.warnings.some((w) => /克隆 没有读音反馈/.test(w)))
+
+    await updateSettings({ sources: { clone: false } }, env)
+    assert.equal(registry.isOn('clone'), false)
+    await assert.rejects(synthesizeAny({ voice: 'clone:me', text: '你好' }, deps), (e) => e.kind === 'source-off')
+  } finally {
+    await updateSettings({ sources: { clone: true } }, env)
+    remove()
+  }
+})
+
+test('设置：0.7.0 的一个来源一个开关，读进来转成 sources、share', async () => {
+  const { env } = await setup()
+  const { getState } = await import('../lib/config.js')
+  await updateSettings({ useEdge: false, engineAllowXfyun: true }, env)
+  assert.deepEqual([getState().settings.sources.edge, getState().settings.share.xfyun], [false, true])
+  assert.equal('useEdge' in getState().settings, false)
+  const registry = await import('../lib/engine/registry.js')
+  assert.deepEqual([registry.isOn('edge'), registry.isOpen('xfyun')], [false, true])
+  await updateSettings({ sources: { edge: true, 'Bad id': true }, share: { xfyun: false } }, env)
+  assert.equal('Bad id' in getState().settings.sources, false)
 })

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // bin/dsh-voice-engine.mjs — 不开 DSH 也能用声音引擎
 //
-//   node bin/dsh-voice-engine.mjs voices [--engine edge|ming|xfyun] [--q 关键词]
+//   node bin/dsh-voice-engine.mjs voices [--engine 来源编号，如 xfyun、edge、ming] [--q 关键词]
 //   node bin/dsh-voice-engine.mjs say "你好" --voice edge:zh-CN-XiaoxiaoNeural --out hello.mp3 [--speed 1.2]
 //   node bin/dsh-voice-engine.mjs serve [--port 18321]      起本机接口，用法同 DSH 里的（说明见 docs/声音引擎接口.md）
 //   node bin/dsh-voice-engine.mjs check [--voice 晓晓]      检查本机接口能不能用：像别的产品那样调一次，存成 voice-check.mp3
@@ -23,7 +23,7 @@ const flag = (name) => {
 const positional = rest.filter((arg, i) => !arg.startsWith('--') && !rest[i - 1]?.startsWith('--'))
 
 const USAGE = `用法：
-  dsh-voice-engine voices [--engine edge|ming|xfyun] [--q 关键词]
+  dsh-voice-engine voices [--engine 来源编号，如 xfyun、edge、ming] [--q 关键词]
   dsh-voice-engine say <文字> --voice <音色> --out <文件.mp3|.wav> [--speed 1]
   dsh-voice-engine serve [--port ${DEFAULT_PORT}]
   dsh-voice-engine check [--voice 晓晓]   检查本机接口`
@@ -60,7 +60,7 @@ try {
     const auth = { authorization: `Bearer ${cfg.token}` }
     const engines = await fetch(`${cfg.url}/v1/engines`, { headers: auth }).then((r) => r.json())
     step(engines.ok, engines.ok ? '令牌对' : `令牌不对：${engines.error}`)
-    for (const [id, e] of Object.entries(engines.engines ?? {})) step(e.ready, `${e.name}：${e.ready ? (id === 'xfyun' ? (e.open ? '可用，已对外开放' : '可用，没有对外开放（别的产品用不了）') : '可用') : `${e.reason}。${e.fix ?? ''}`}`)
+    for (const [id, e] of Object.entries(engines.engines ?? {})) step(e.ready, `${e.name}：${e.ready ? (e.open ? (e.cost === 'paid' ? '可用，已对外开放（会扣你的额度）' : '可用') : '可用，没有对外开放（别的产品用不了）') : `${e.reason}。${e.fix ?? ''}`}`)
     const voice = flag('voice') ?? 'edge:zh-CN-XiaoxiaoNeural'
     const res = await fetch(`${cfg.url}/v1/speak`, { method: 'POST', headers: { ...auth, 'content-type': 'application/json' }, body: JSON.stringify({ text: '你好，声音引擎可以用了。', voice }) })
     if (!res.ok) {
