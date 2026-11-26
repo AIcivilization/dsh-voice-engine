@@ -1,7 +1,7 @@
 {
   "name": "dsh-voice-engine",
-  "version": "0.8.0",
-  "description": "声音引擎：讯飞、Edge、本机 Ming 三家声音，DSH 里直接用，也通过本机接口给别的插件和产品用；讯飞超拟人音色能返回实际读音，让模型自己查错改错。· Voice engine for DeepSeek Harness: iFLYTEK, Edge and local Ming voices, usable in DSH and by other plugins and apps through a local API.",
+  "version": "0.8.1",
+  "description": "声音引擎：朗读、配音字幕、有声书、分角色对白、用自己的声音合成、实时发音、转写。讯飞、Edge、本机 Ming、小米 MiMo、DeepSeek 语音、硅基流动等免费和收费的声音都能接，也给别的插件和软件用。· Voice engine for DeepSeek Harness: read aloud, dubbing with subtitles, audiobooks, your own cloned voice, real-time speech and transcription, from free and paid voice sources, shared with other plugins and apps.",
   "keywords": [
     "dsh-plugin",
     "dsh-plugins",
@@ -23,7 +23,11 @@
     "语音合成",
     "配音",
     "讯飞",
-    "转写"
+    "转写",
+    "voice-clone",
+    "audiobook",
+    "realtime",
+    "openai-compatible"
   ],
   "license": "MIT",
   "type": "module",
@@ -61,6 +65,13 @@
     },
     "client": {
       "platform": "web"
+    },
+    "catalog": {
+      "category": "provider",
+      "summary": {
+        "en": "Voice engine: read aloud, dubbing with subtitles, audiobooks, your own cloned voice, real-time speech and transcription, from free and paid voice sources, shared with other apps.",
+        "zh": "声音引擎：朗读、配音字幕、有声书、分角色对白、克隆自己的声音、实时发音、转写；讯飞、Edge、本机 Ming、小米 MiMo、DeepSeek 等免费和收费的声音任选，也给别的软件用。"
+      }
     }
   },
   "engines": {
