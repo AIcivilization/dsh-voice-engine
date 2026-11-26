@@ -391,9 +391,9 @@ test('来源勾选：没勾的那家对外不列音色、不能合成；讯飞�
     assert.equal(closed.status, 403)
     const reason = await closed.json()
     assert.equal(reason.kind, 'engine-closed')
-    assert.match(reason.hint, /声音引擎接口/)
+    assert.match(reason.hint, /声音引擎接入口/)
     assert.equal((await (await call('/v1/voices?engine=edge')).json()).total, 0)
-    assert.ok((await (await call('/v1/voices')).json()).voices.every((v) => v.engine === 'ming'), '只剩勾选的 Ming')
+    assert.ok(!(await (await call('/v1/voices')).json()).voices.some((v) => v.engine === 'edge'), '没勾选的 Edge 不列')
     assert.equal((await (await call('/v1/engines')).json()).engines.edge.open, false)
     const svc = createVoiceService({ env })
     await assert.rejects(svc.speak('你好', { voice: '晓晓' }), (e) => e.kind === 'engine-closed')
@@ -429,20 +429,20 @@ test('来源勾选：插件自己也只用勾选了的，默认音色跟着换',
     assert.match(routingPrompt(), /没有启用讯飞/)
 
     // 只要讯飞：不勾免费的
-    await updateSettings({ useXfyun: true, useEdge: false, useMing: false, defaultVcn: 'edge:zh-CN-XiaoxiaoNeural' }, env)
+    await updateSettings({ sources: { xfyun: true, edge: false, ming: false, mimo: false, deepseek: false }, defaultVcn: 'edge:zh-CN-XiaoxiaoNeural' }, env)
     assert.equal(searchOtherVoices({}, env).total, 0)
     await assert.rejects(synthesizeAny({ text: '你好', voice: 'edge:zh-CN-XiaoxiaoNeural' }, deps), (e) => e.kind === 'source-off')
     assert.ok(!/^(edge|ming):/.test(defaultVoiceAny()), '默认音色是 Edge 但 Edge 没勾选，回到讯飞')
     assert.equal(defaultVoiceInfo().chosen, false)
   } finally {
-    await updateSettings({ useXfyun: true, useEdge: true, useMing: true, defaultVcn: '' }, env)
+    await updateSettings({ sources: { xfyun: true, edge: true, ming: true, mimo: true, deepseek: true }, defaultVcn: '' }, env)
   }
 })
 
 test('来源注册：三家各有方向和能力；加一家不用改别处，音色、勾选、对外开放、合成都认它', async () => {
   const { env, deps } = await setup()
   const registry = await import('../lib/engine/registry.js')
-  assert.deepEqual(registry.providers().map((p) => [p.id, p.kind]), [['xfyun', 'cloud-paid'], ['volc', 'cloud-paid'], ['edge', 'cloud-free'], ['ming', 'local']])
+  assert.deepEqual(registry.providers().map((p) => [p.id, p.kind]), [['xfyun', 'cloud-paid'], ['edge', 'cloud-free'], ['ming', 'local'], ['mimo', 'cloud-free'], ['deepseek', 'cloud-paid'], ['volc', 'cloud-paid']])
   assert.equal(registry.hasCapability('xfyun', 'readings'), true)
   assert.equal(registry.hasCapability('edge', 'clone'), false)
   assert.throws(() => registry.registerProvider({ id: 'edge', kind: 'local' }), /已经有/)

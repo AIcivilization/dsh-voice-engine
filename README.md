@@ -175,7 +175,14 @@ dsh plugin --profile desktop add dsh-voice-engine
 - 回听查得出漏读、多读，查不出同字异音，读音要看合成返回的拼音。
 - 只支持配了凭据的本机使用，暂未在其他系统上测试。
 
-## 给别的产品用
+## 给别的产品用（声音引擎出口）
+
+目标是给所有需要声音的软件提供声音。设置页的「声音引擎出口」里有现成的接法，地址和令牌可以直接复制：
+
+- **DSH 里的插件**：注入 `voiceEngine` 服务就能用，不用设置；装了 dsh-her 时自动成为她的可选声音。
+- **AnyAudio**：在它的设置里配音引擎选 MiMo，「API 地址」填声音引擎的地址、「API Key」填令牌，音色写声音引擎的编号（包括「我的声音」）。
+- **能接 OpenAI 语音的软件**：Base URL 填声音引擎的地址，API Key 填令牌。
+- **自己写程序**：本机接口和 SDK，见下面。
 
 插件运行时在本机开一个接口（`127.0.0.1`，要带令牌），别的插件、脚本、产品都能调。地址和令牌在 `~/.dsh/dsh-voice-engine/engine.json`：
 
@@ -184,7 +191,7 @@ curl -s "$URL/v1/speak" -H "Authorization: Bearer $TOKEN" -H 'content-type: appl
   -d '{"text":"你好","voice":"edge:zh-CN-XiaoxiaoNeural"}' -o hello.mp3
 ```
 
-用哪几家声音在设置页的「声音引擎接口」里勾选，没勾的那家 DSH 里和接口都不用。讯飞默认不对外开放，免得别的程序花你的额度，要用到卡片的详细里打开。不开 DSH 也能用：`npx dsh-voice-engine serve`。完整说明、Python 和 Node 例子见 [docs/声音引擎接口.md](docs/声音引擎接口.md)。
+用哪几家声音在设置页的「声音引擎接入口」里勾选，没勾的那家 DSH 里和出口都不用。收费的来源（讯飞、DeepSeek、火山）默认不对外开放，免得别的程序花你的额度，要用到「声音引擎出口」里打开。不开 DSH 也能用：`npx dsh-voice-engine serve`。完整说明、Python 和 Node 例子见 [docs/声音引擎接口.md](docs/声音引擎接口.md)。
 
 ## 开发
 

@@ -28,7 +28,9 @@ function tone(seconds, { amp = 0.3, rate = 16000 } = {}) {
 /** 假的 Ming：记下有没有带参考录音 */
 const fakeMing = () => {
   const calls = []
-  return { calls, speak: async (_found, text, voice, ref) => { calls.push({ text, voice, ref }); return { pcm: Buffer.alloc(32000), sampleRate: 16000 } } }
+  // 一秒正弦波：克隆合成会检查输出是不是人声（太轻、太长都算跑偏），全零的静音会被当成跑偏
+  const pcm = tone(1, { amp: 0.6 }).subarray(44)
+  return { calls, speak: async (_found, text, voice, ref) => { calls.push({ text, voice, ref }); return { pcm, sampleRate: 16000 } } }
 }
 
 async function setup() {
@@ -121,4 +123,51 @@ test('设置页接口：经过 HTTP 处理新建、删除、回放原录音（�
   const gone = await (await call(api, { action: 'cloneDelete', id: made.profile.id })).json()
   assert.deepEqual([gone.ok, gone.profiles.length], [true, 0])
   assert.equal((await (await call(api, { action: 'install', provider: 'ming' })).json()).ok, false, 'Ming 不能在这里装')
+})
+
+test('录音清理：去低频、剪首尾静音、压峰值；老的「我的声音」第一次用时清理，原录音留着', async () => {
+  const { cleanWav, ensureCleanRef, getProfile } = await import('../lib/clone.js')
+  const { getState, saveState } = await import('../lib/config.js')
+  const { readFile, writeFile } = await import('node:fs/promises')
+  // 前后各两秒静音，中间六秒说话；再叠一个 30 Hz 的低频
+  const rate = 16000
+  const speech = tone(6, { amp: 0.95, rate }).subarray(44)
+  const silence = Buffer.alloc(rate * 2 * 2)
+  const pcm = Buffer.concat([silence, speech, silence])
+  for (let i = 0; i < pcm.length / 2; i += 1) pcm.writeInt16LE(Math.max(-32768, Math.min(32767, pcm.readInt16LE(i * 2) + Math.round(Math.sin((2 * Math.PI * 30 * i) / rate) * 3000))), i * 2)
+  const { wavFromPcm } = await import('../lib/speak.js')
+  const raw = wavFromPcm(pcm, rate)
+  const { wav, trimmedMs } = cleanWav(raw)
+  const after = analyzeWav(wav)
+  assert.ok(after.durationMs > 6000 && after.durationMs < 7000, `剩 ${after.durationMs} 毫秒`)
+  assert.ok(trimmedMs > 3000)
+  assert.ok(after.peak <= 0.91)
+
+  // 0.7.0 时代存下的、没清理过的
+  const { env, deps, ming } = await setup()
+  const { profile } = await createProfile({ name: '老录音', wav: tone(10), text: '你好', consent: true }, env)
+  delete getState().profiles[profile.id].cleaned
+  await saveState(env)
+  await writeFile(refFile(profile.id, env), raw)
+  await synthesizeAny({ voice: '老录音', text: '新的一句', format: 'wav' }, deps)
+  assert.equal(getProfile(profile.id).cleaned, 1)
+  assert.ok((await readFile(refFile(profile.id, env))).length < raw.length, '换成了清理过的')
+  assert.deepEqual(await readFile(join(env.DSH_HOME, 'dsh-voice-engine', 'voices', profile.id, 'ref.orig.wav')), raw)
+  assert.equal(ming.calls.length, 1)
+  await ensureCleanRef(profile.id, env)
+})
+
+test('克隆跑偏（太长、太轻）就重来；三次都不行说清楚', async () => {
+  const { env } = await setup()
+  const { profile } = await createProfile({ name: '跑偏', wav: tone(10), text: '你好', consent: true }, env)
+  const good = tone(1, { amp: 0.6 }).subarray(44)
+  const tooLong = tone(18, { amp: 0.6 }).subarray(44)
+  const quiet = tone(3, { amp: 0.05 }).subarray(44)
+  const answers = [tooLong, quiet, good]
+  const flaky = { calls: 0, speak: async () => ({ pcm: answers[flaky.calls++], sampleRate: 16000 }) }
+  const r = await synthesizeAny({ voice: '跑偏', text: '你好世界', format: 'wav' }, { env, mingWorker: flaky })
+  assert.equal(flaky.calls, 3)
+  assert.equal(r.engine, 'ming')
+  const broken = { speak: async () => ({ pcm: tooLong, sampleRate: 16000 }) }
+  await assert.rejects(synthesizeAny({ voice: `ming:clone-${profile.id}`, text: '再来一句', format: 'wav' }, { env, mingWorker: broken }), (e) => e.kind === 'engine' && /重录/.test(e.hint))
 })
