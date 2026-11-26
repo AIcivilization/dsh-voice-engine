@@ -105,3 +105,70 @@ export async function voices(filter = {}, connection) {
 export async function engines(connection) {
   return (await (await call('/v1/engines', { connection })).json()).engines
 }
+
+/** 读 SSE：一段段 { event, data } */
+async function* readEvents(res) {
+  const decoder = new TextDecoder()
+  let buf = ''
+  for await (const chunk of res.body) {
+    buf += decoder.decode(chunk, { stream: true })
+    let at
+    while ((at = buf.indexOf('\n\n')) >= 0) {
+      const block = buf.slice(0, at)
+      buf = buf.slice(at + 2)
+      const event = block.match(/^event: (.*)$/m)?.[1] ?? 'message'
+      const data = block.split('\n').filter((l) => l.startsWith('data: ')).map((l) => l.slice(6)).join('\n')
+      yield { event, data: data ? JSON.parse(data) : null }
+    }
+  }
+}
+
+/**
+ * 实时发音：文字一边来，声音一边出（给交互对话、数字人、客服这类产品）。
+ *   const s = await openStream({ voice: 'ming:灵小雅' })
+ *   await s.push('你好，')                 // 模型流式输出的片段，一点点给
+ *   await s.end('今天天气不错。')          // 最后一段，可以不带文字
+ *   for await (const seg of s) play(seg.audio)   // 一句一段，按顺序；seg.error 表示这一句失败
+ *   await s.cancel()                       // 用户插话：打断
+ * @param {{ voice?: string, speed?: number, format?: 'mp3'|'wav', text?: string, connection?: {url:string, token:string} }} [options]
+ */
+export async function openStream({ voice, speed, format, text, connection } = {}) {
+  const conn = await connect(connection)
+  const opened = await (await call('/v1/stream', { method: 'POST', body: { voice, speed, format, text }, connection: conn })).json()
+  let reader = null
+  const audio = () => {
+    // 先连上音频，再送文字也不会漏：服务端按顺序缓着
+    reader ??= call(opened.audio, { connection: conn }).then(readEvents)
+    return reader
+  }
+  return {
+    id: opened.id,
+    push: (delta) => call(opened.text, { method: 'POST', body: { text: delta }, connection: conn }).then(() => undefined),
+    end: (rest) => call(opened.text, { method: 'POST', body: { text: rest, final: true }, connection: conn }).then(() => undefined),
+    cancel: () => call(opened.cancel, { method: 'POST', connection: conn }).then(() => undefined, () => undefined),
+    async* [Symbol.asyncIterator]() {
+      for await (const { event, data } of await audio()) {
+        if (event === 'segment') yield { ...data, audio: Buffer.from(data.audio, 'base64') }
+        else if (event === 'error') yield { index: data.index, text: data.text, error: new VoiceEngineError(data.error, { kind: data.kind, hint: data.hint }) }
+        else if (event === 'done') return
+      }
+    },
+  }
+}
+
+/** 一整段文字（或模型流式输出的异步可迭代对象）实时念出来：每出一句调一次 onSegment。返回全部段 */
+export async function streamSpeak(input, { onSegment, ...options } = {}) {
+  const s = await openStream(options)
+  const feeding = (async () => {
+    if (typeof input === 'string') return s.end(input)
+    for await (const delta of input) await s.push(delta)
+    return s.end()
+  })()
+  const out = []
+  for await (const seg of s) {
+    out.push(seg)
+    await onSegment?.(seg)
+  }
+  await feeding
+  return out
+}

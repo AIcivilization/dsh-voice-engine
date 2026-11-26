@@ -3,12 +3,12 @@
   { "id": "S02", "name": "短视频口播 + 卡点字幕", "group": "配音与视频", "mode": "hybrid", "needs": ["voices", "dub"], "milestone": "M2", "say": "改成 60 秒口播，活泼点", "outputs": ["音频", "ASS"], "playbook": "S02.md", "eval": "把这段改成 30 秒口播，活泼点，要卡点字幕" },
   { "id": "S03", "name": "改稿增量重配", "group": "配音与视频", "mode": "hybrid", "needs": ["dub"], "milestone": "M2", "say": "第三段语气再正式点", "outputs": ["新音频", "新字幕"], "playbook": "S03.md", "eval": "第二句语气再正式点" },
   { "id": "S04", "name": "多语言版本", "group": "配音与视频", "mode": "ai", "needs": ["voices", "dub", "official"], "milestone": "M5", "say": "再出英语和日语版", "outputs": ["各语种音频", "字幕"] },
-  { "id": "S05", "name": "分角色对白", "group": "配音与视频", "mode": "ai", "needs": ["voices", "dub"], "milestone": "M5", "say": "这个剧本按角色配", "outputs": ["分轨和合并音频"] },
+  { "id": "S05", "name": "分角色对白", "group": "配音与视频", "mode": "ai", "needs": ["voices", "dub"], "milestone": "M5", "say": "这个剧本按角色配", "playbook": "S05.md", "ready": true, "outputs": ["分轨和合并音频"] },
   { "id": "S06", "name": "视频翻译", "group": "配音与视频", "mode": "code", "needs": ["official"], "milestone": "M4", "say": "把这个视频做成英文版", "outputs": ["翻译后的视频"] },
   { "id": "S07", "name": "手绘动画讲解", "group": "配音与视频", "mode": "ai", "needs": ["dub", "official"], "milestone": "M5", "say": "用动画图讲清这个流程，配上解说", "outputs": ["动画", "GIF", "解说音频"] },
 
   { "id": "S08", "name": "一键朗读", "group": "音频内容", "mode": "code", "needs": ["dub"], "milestone": "M1", "say": "把这段读出来", "outputs": ["音频"], "playbook": "S08.md", "eval": "把这句话读出来：欢迎收听今天的节目" },
-  { "id": "S09", "name": "有声书", "group": "音频内容", "mode": "ai", "needs": ["voices", "dub"], "milestone": "M5", "say": "这本小说按角色做成有声书", "outputs": ["分章音频", "章节表"] },
+  { "id": "S09", "name": "有声书", "group": "音频内容", "mode": "ai", "needs": ["voices", "dub"], "milestone": "M5", "say": "这本小说按角色做成有声书", "playbook": "S09.md", "ready": true, "outputs": ["分章音频", "章节表"] },
   { "id": "S10", "name": "课件配音", "group": "音频内容", "mode": "hybrid", "needs": ["voices", "dub"], "milestone": "M5", "say": "按 PPT 备注逐页配音", "outputs": ["逐页音频", "时间表"] },
   { "id": "S11", "name": "文章音频版", "group": "音频内容", "mode": "hybrid", "needs": ["voices", "dub"], "milestone": "M5", "say": "把这篇公众号做成音频", "outputs": ["音频", "章节标记"] },
   { "id": "S12", "name": "播客口播稿", "group": "音频内容", "mode": "ai", "needs": ["voices", "dub"], "milestone": "M5", "say": "写成播客稿并配音", "outputs": ["稿件", "音频", "时长表"] },
@@ -25,7 +25,7 @@
   { "id": "S21", "name": "音色查询试听", "group": "音色", "mode": "code", "needs": ["voices"], "milestone": "M1", "say": "看看有哪些粤语音色", "outputs": ["候选和样音"], "playbook": "S21.md", "eval": "看看有哪些女声音色" },
   { "id": "S22", "name": "用我的文案试音", "group": "音色", "mode": "code", "needs": ["voices", "dub"], "milestone": "M1", "say": "这几个音色读这句对比下", "outputs": ["对比音频"], "playbook": "S22.md", "eval": "用聆小璇和聆飞逸读这句对比下：今天天气真好" },
   { "id": "S23", "name": "按场景推荐音色", "group": "音色", "mode": "ai", "needs": ["voices"], "milestone": "M1", "say": "科技宣传片用哪个音色好", "outputs": ["3 个候选和理由"], "playbook": "S23.md", "eval": "科技宣传片用哪个音色好？" },
-  { "id": "S24", "name": "声音复刻", "group": "音色", "mode": "hybrid", "needs": ["voices", "official"], "milestone": "M4", "say": "用这段录音做我的专属音色", "outputs": ["可用的音色"] },
+  { "id": "S24", "name": "声音复刻", "group": "音色", "mode": "hybrid", "needs": ["voices", "official"], "milestone": "M4", "say": "用这段录音做我的专属音色", "playbook": "S24.md", "ready": true, "outputs": ["可用的音色"] },
 
   { "id": "S25", "name": "扫描件转文字", "group": "文档与图像", "mode": "code", "needs": ["official"], "milestone": "M4", "say": "把这个扫描 PDF 转成文字", "outputs": ["Markdown 或文本"] },
   { "id": "S26", "name": "公文校对", "group": "文档与图像", "mode": "code", "needs": ["official"], "milestone": "M4", "say": "校对这份文件", "outputs": ["错误清单"] },
