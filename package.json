@@ -44,6 +44,7 @@
     "lib/**",
     "data/catalog.json",
     "data/polyphones.json",
+    "data/voice-sources.json",
     "scenes/**",
     "cordis.patch.yml",
     "README.md",

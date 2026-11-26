@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "updatedAt": "2026-11-26",
+  "note": "可以添加的声音来源（OpenAI 兼容的语音接口）。tier：free 免费，limited 限时免费或有额度，paid 收费。每条都写了核实日期，过期了要重新核实。",
+  "entries": [
+    {
+      "id": "siliconflow",
+      "name": "硅基流动",
+      "nameEn": "SiliconFlow",
+      "kind": "cloud-paid",
+      "tier": "paid",
+      "pricing": "按输入文字的 UTF-8 字节数计费（官方文档）；声音克隆要实名认证",
+      "pricingEn": "Billed by UTF-8 bytes of the input text (official docs); voice cloning needs identity verification",
+      "baseUrl": "https://api.siliconflow.cn/v1",
+      "model": "FunAudioLLM/CosyVoice2-0.5B",
+      "voices": [
+        { "id": "alex", "apiVoice": "FunAudioLLM/CosyVoice2-0.5B:alex", "name": "Alex", "gender": "male", "lang": "zh", "style": "沉稳男声" },
+        { "id": "benjamin", "apiVoice": "FunAudioLLM/CosyVoice2-0.5B:benjamin", "name": "Benjamin", "gender": "male", "lang": "zh", "style": "低沉男声" },
+        { "id": "charles", "apiVoice": "FunAudioLLM/CosyVoice2-0.5B:charles", "name": "Charles", "gender": "male", "lang": "zh", "style": "磁性男声" },
+        { "id": "david", "apiVoice": "FunAudioLLM/CosyVoice2-0.5B:david", "name": "David", "gender": "male", "lang": "zh", "style": "欢快男声" },
+        { "id": "anna", "apiVoice": "FunAudioLLM/CosyVoice2-0.5B:anna", "name": "Anna", "gender": "female", "lang": "zh", "style": "沉稳女声" },
+        { "id": "bella", "apiVoice": "FunAudioLLM/CosyVoice2-0.5B:bella", "name": "Bella", "gender": "female", "lang": "zh", "style": "激情女声" },
+        { "id": "claire", "apiVoice": "FunAudioLLM/CosyVoice2-0.5B:claire", "name": "Claire", "gender": "female", "lang": "zh", "style": "温柔女声" },
+        { "id": "diana", "apiVoice": "FunAudioLLM/CosyVoice2-0.5B:diana", "name": "Diana", "gender": "female", "lang": "zh", "style": "欢快女声" }
+      ],
+      "keyUrl": "https://cloud.siliconflow.cn/account/ak",
+      "docsUrl": "https://docs.siliconflow.cn/docs/userguide/capabilities/text-to-speech",
+      "verifiedAt": "2026-11-26"
+    },
+    {
+      "id": "openai",
+      "name": "OpenAI",
+      "nameEn": "OpenAI",
+      "kind": "cloud-paid",
+      "tier": "paid",
+      "pricing": "gpt-4o-mini-tts 输出音频 12 美元 / 百万 token；tts-1 15 美元 / 百万字。这几个模型 2027-01-06 停用",
+      "pricingEn": "gpt-4o-mini-tts audio output $12 / 1M tokens; tts-1 $15 / 1M chars. These models shut down on 2027-01-06",
+      "baseUrl": "https://api.openai.com/v1",
+      "model": "gpt-4o-mini-tts",
+      "voices": [
+        { "id": "marin", "name": "Marin", "gender": "female", "lang": "en", "style": "官方推荐" },
+        { "id": "cedar", "name": "Cedar", "gender": "male", "lang": "en", "style": "官方推荐" },
+        { "id": "alloy", "name": "Alloy", "gender": "unknown", "lang": "en" },
+        { "id": "ash", "name": "Ash", "gender": "male", "lang": "en" },
+        { "id": "ballad", "name": "Ballad", "gender": "male", "lang": "en" },
+        { "id": "coral", "name": "Coral", "gender": "female", "lang": "en" },
+        { "id": "echo", "name": "Echo", "gender": "male", "lang": "en" },
+        { "id": "fable", "name": "Fable", "gender": "unknown", "lang": "en" },
+        { "id": "nova", "name": "Nova", "gender": "female", "lang": "en" },
+        { "id": "onyx", "name": "Onyx", "gender": "male", "lang": "en" },
+        { "id": "sage", "name": "Sage", "gender": "female", "lang": "en" },
+        { "id": "shimmer", "name": "Shimmer", "gender": "female", "lang": "en" },
+        { "id": "verse", "name": "Verse", "gender": "male", "lang": "en" }
+      ],
+      "keyUrl": "https://platform.openai.com/api-keys",
+      "docsUrl": "https://developers.openai.com/api/docs/guides/text-to-speech",
+      "verifiedAt": "2026-11-26"
+    },
+    {
+      "id": "kokoro",
+      "name": "Kokoro（本机）",
+      "nameEn": "Kokoro (local)",
+      "kind": "local",
+      "tier": "free",
+      "pricing": "在这台电脑上运行，免费；要先装好并启动 Kokoro-FastAPI",
+      "pricingEn": "Runs on this computer, free; install and start Kokoro-FastAPI first",
+      "baseUrl": "http://127.0.0.1:8880/v1",
+      "model": "kokoro",
+      "voices": [],
+      "listVoices": true,
+      "noKey": true,
+      "local": { "port": 8880, "probe": "/v1/audio/voices" },
+      "docsUrl": "https://github.com/remsky/Kokoro-FastAPI",
+      "verifiedAt": "2026-11-26"
+    }
+  ]
+}
