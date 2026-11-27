@@ -48,7 +48,7 @@ test('插件接线：工具、拦截、规则、skill、命令、接口都注册
   const { ctx, r } = fakeCtx()
   apply(ctx, { env })
   await settle()
-  assert.deepEqual(r.tools.map((t) => t.name), ['voice_listen', 'voice_account', 'voice_voices', 'voice_speak', 'voice_clone', 'voice_project', 'voice_book', 'voice_scene'])
+  assert.deepEqual(r.tools.map((t) => t.name), ['voice_listen', 'voice_account', 'voice_voices', 'voice_speak', 'voice_clone', 'voice_project', 'voice_book', 'voice_studio', 'voice_scene'])
   assert.equal(r.guards.length, 1)
   assert.equal(r.sections[0].name, 'dsh-voice-engine:routing')
   assert.equal(typeof r.sections[0].text, 'function')
@@ -80,7 +80,7 @@ test('可选服务缺席：只有 tools 也能激活；第二份不重复注册'
   const bare = { tools: { register: (d) => { tools.push(d); return () => {} } }, effect: () => {} }
   apply(bare, { env })
   await settle()
-  assert.equal(tools.length, 8)
+  assert.equal(tools.length, 9)
 
   const { ctx, r } = fakeCtx()
   apply(ctx, { env })
@@ -345,6 +345,6 @@ test('界面代码能加载，注册三处插槽，崩了不影响插件', async
   assert.deepEqual([...client.inject], ['slots'])
   const slots = []
   client.apply({ slots: { inject: (name, fn) => { fn(); slots.push(name) }, register: () => () => {} } })
-  assert.deepEqual(slots.sort(), ['conversation.composer.dock', 'settings.section'])
+  assert.deepEqual(slots.sort(), ['conversation.composer.dock', 'conversation.view', 'settings.section'])
   assert.doesNotThrow(() => client.apply({ slots: { inject: () => { throw new Error('boom') } } }))
 })

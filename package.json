@@ -80,7 +80,10 @@
   },
   "scripts": {
     "test": "node --test test/*.test.js",
-    "test:spike": "node --test spike/xf.test.mjs"
+    "test:spike": "node --test spike/xf.test.mjs",
+    "build": "node scripts/build-client.mjs",
+    "pretest": "node scripts/build-client.mjs",
+    "prepublishOnly": "node scripts/build-client.mjs && node --test test/*.test.js"
   },
   "bin": {
     "dsh-voice-engine": "bin/dsh-voice-engine.mjs"
@@ -93,5 +96,8 @@
   "homepage": "https://github.com/AIcivilization/dsh-voice-engine#readme",
   "bugs": {
     "url": "https://github.com/AIcivilization/dsh-voice-engine/issues"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.2"
   }
 }

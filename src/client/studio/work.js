@@ -1,0 +1,534 @@
+// 作品页：剧本在中间，人做三件事——说（指令框）、指（选句子）、听（播放、A/B）。
+// AI 不直接改，交上来的是改动单；收下才改，每一步都能撤销。人在这里直接改也走同一套操作（lib/studio.js）。
+import { L, S, T, api, h, useEffect, useRef, useState } from '../core.js'
+import { play, player, stopPlayer, untilStopped, usePlayer } from '../player.js'
+import { copyText } from '../settings/common.js'
+import { Waveform, clock, useClip } from './audio.js'
+import { ASK_NOTE, Message, small, useAddToChat, useAskAI } from './common.js'
+import { Timeline } from './timeline.js'
+import { VoicePicker } from './voice-picker.js'
+
+const ROLE_COLORS = ['#3b82f6', '#d9822b', '#2ea043', '#a371f7', '#db61a2', '#0e9f9f', '#bf8700', '#e5534b']
+const WAVE = '#8b8f96'
+const NARRATOR = '旁白'
+const POLL_MS = 2000
+const ratioOf = (speed) => `${String(speed ?? '').split('×')[1] ?? 1}×`
+const slotText = (slot) => { const [a] = String(slot).split('-').map(Number); return Number.isFinite(a) ? clock(a) : '' }
+
+const SUGGEST = (n) => (n
+  ? [
+      L('给选中的句子换个声音，给我 3 个方案', 'Try 3 different voices for the selected lines'),
+      L('选中的这几句读得更有感情一点', 'Make the selected lines more expressive'),
+      L('检查选中句子里有没有读错的字', 'Check the selected lines for misreadings'),
+    ]
+  : [
+      L('每个角色的声音再区分开一点，给我几个方案', 'Make the characters sound more distinct; give me options'),
+      L('把全部旁白换成更沉稳的男声', 'Change all narration to a calmer male voice'),
+      L('整体语速慢一点', 'Slow everything down a little'),
+    ])
+
+export function WorkPage(props) {
+  usePlayer()
+  const { id, onBack } = props
+  const [data, setData] = useState(null)
+  const [chapter, setChapter] = useState('')
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [selected, setSelected] = useState([])
+  const [anchor, setAnchor] = useState(null)
+  const [filter, setFilter] = useState({ role: '', text: '', stale: false })
+  const [waiting, setWaiting] = useState(false) // 指令交给 AI 后，等它交改动单
+  const [busy, setBusy] = useState('')
+  const [confirm, setConfirm] = useState(null)
+  const [instruction, setInstruction] = useState('')
+  const [check, setCheck] = useState(null) // 体检结果
+  const [checking, setChecking] = useState(false)
+  const [showTimeline, setShowTimeline] = useState(null) // null：有素材轨或按字幕时间时自动打开
+  const rev = useRef(-1)
+  const ask = useAskAI(props)
+  const chat = useAddToChat(props)
+
+  const load = async (ch = chapter) => {
+    try {
+      const r = await api('studioWork', { id, chapter: ch }, 60000)
+      rev.current = r.rev
+      setData(r)
+      setError('')
+      return r
+    } catch (e) {
+      setError(e.message)
+      return null
+    }
+  }
+  useEffect(() => { load(chapter) }, [id, chapter])
+  const runCheck = async () => {
+    setChecking(true)
+    try {
+      setCheck(await api('studioCheck', { id }, 120000))
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setChecking(false)
+    }
+  }
+  useEffect(() => { runCheck() }, [id])
+  // AI 改了东西（交了改动单、收下、撤销），rev 会变：重新读
+  useEffect(() => {
+    let alive = true
+    const tick = async () => {
+      if (!alive) return
+      if (document.visibilityState === 'visible' && !busy) {
+        const r = await api('studioRev', { id }).catch(() => null)
+        if (alive && r && r.rev !== rev.current && rev.current !== -1) {
+          const before = data?.proposals?.length ?? 0
+          const next = await load()
+          if (next && next.proposals.length > before) {
+            setWaiting(false)
+            setNotice(L('AI 交来一份改动单，在右边试听后决定收不收', 'The AI handed in a change sheet; listen on the right and decide'))
+          }
+        }
+      }
+      if (alive) setTimeout(tick, POLL_MS)
+    }
+    const t = setTimeout(tick, POLL_MS)
+    return () => { alive = false; clearTimeout(t) }
+  }, [id, chapter, busy, data?.proposals?.length])
+
+  const script = data?.script
+  const clip = useClip(script?.audio ? { work: id, file: script.audio } : null, script?.builtAt)
+  const markRef = useRef(null)
+  // 空格 播放/暂停，M 标「这里不好」（在输入框里打字时不算）
+  useEffect(() => {
+    const onKey = (e) => {
+      const tag = e.target?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable || e.metaKey || e.ctrlKey || e.altKey) return
+      if (e.key === ' ' && clip.ready) { e.preventDefault(); stopPlayer(); clip.toggle() }
+      if ((e.key === 'm' || e.key === 'M') && markRef.current) { e.preventDefault(); markRef.current() }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
+  if (error && !data) return h('div', null, h('button', { type: 'button', onClick: onBack, style: small() }, L('← 全部作品', '← All work')), h(Message, { error }))
+  if (!data) return h('div', { style: S.muted }, L('打开作品…', 'Opening…'))
+
+  const { work, plan } = data
+  const lines = script.lines
+  const roles = [...new Set(lines.map((l) => l.role))]
+  const colorOf = (role) => (role === NARRATOR ? T.secondary : ROLE_COLORS[Math.max(0, roles.filter((r) => r !== NARRATOR).indexOf(role)) % ROLE_COLORS.length])
+  const shown = lines.filter((l) => (!filter.role || l.role === filter.role) && (!filter.text || l.text.includes(filter.text)) && (!filter.stale || l.stale))
+  const nowLine = clip.playing ? lines.find((l) => l.startMs !== undefined && clip.positionMs >= l.startMs && clip.positionMs < l.endMs) : null
+  const sel = new Set(selected)
+  const marks = data.marks ?? []
+  const marked = new Map(marks.map((m) => [m.line, m]))
+
+  // —— 听：「这里不好」——
+  /** 标正在放的那句；没在放就标播放头所在的句子，再没有就标选中的那一句 */
+  const markHere = async () => {
+    const at = clip.positionMs
+    const line = nowLine ?? lines.find((l) => l.startMs !== undefined && at >= l.startMs && at < l.endMs) ?? (selected.length === 1 ? lines.find((l) => l.id === selected[0]) : null)
+    if (!line) return setNotice(L('先放一下，或者选一句，再标', 'Play or select a line first'))
+    try {
+      const r = await api('studioMark', { id, line: line.id, atMs: at })
+      rev.current = r.rev
+      setData((d) => ({ ...d, marks: r.marks }))
+      setNotice(L(`标了 ${line.id}：可以在右边写几个字说哪里不好，也可以不写`, `Marked ${line.id}`))
+    } catch (e) {
+      setError(e.message)
+    }
+    return undefined
+  }
+  markRef.current = markHere
+
+  // —— 指：点选、Shift 连选、⌘ 多选 ——
+  const pick = (line, e) => {
+    if (e.shiftKey && anchor) {
+      const ids = shown.map((l) => l.id)
+      const [a, b] = [ids.indexOf(anchor), ids.indexOf(line.id)].sort((x, y) => x - y)
+      setSelected([...new Set([...selected, ...ids.slice(a, b + 1)])])
+    } else if (e.metaKey || e.ctrlKey) {
+      setSelected(sel.has(line.id) ? selected.filter((x) => x !== line.id) : [...selected, line.id])
+      setAnchor(line.id)
+    } else {
+      setSelected(sel.has(line.id) && selected.length === 1 ? [] : [line.id])
+      setAnchor(line.id)
+    }
+  }
+
+  // —— 直接改（一步历史） ——
+  const apply = async (ops, label) => {
+    setBusy('apply')
+    setError('')
+    try {
+      const r = await api('studioApply', { id, ops, label }, 600000)
+      afterChange(r, label)
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setBusy('')
+    }
+  }
+  const afterChange = async (r, label) => {
+    const ex = r.export ?? {}
+    setNotice([label, ex.built ? L('已重新合成', 're-rendered') : ex.needConfirm ? L(`导出要花约 ${ex.paidChars} 字，点「导出」确认`, `export needs ~${ex.paidChars} paid characters`) : ex.error ?? ''].filter(Boolean).join(' · '))
+    await load()
+    runCheck()
+  }
+
+  const doExport = async (confirmed = false) => {
+    setBusy('export')
+    setError('')
+    setConfirm(null)
+    try {
+      const r = await api('studioExport', { id, confirmed }, 900000)
+      if (r.needConfirm) return setConfirm(r)
+      runCheck()
+      setNotice(r.exported ? L(`导出好了${r.chars ? `，花了 ${r.chars} 字` : ''}`, `Exported${r.chars ? `, ${r.chars} characters used` : ''}`) : L('没有要导出的', 'Nothing to export'))
+      await load()
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setBusy('')
+    }
+    return undefined
+  }
+
+  // —— 说：交给 AI ——
+  const send = async (text = instruction, only = null) => {
+    if (!text.trim()) return
+    const picked = only ? only : selected.length ? lines.filter((l) => sel.has(l.id)) : []
+    const msg = [
+      L(`【声音工作台】作品《${work.title}》（作品编号 ${work.id}${work.kind === 'book' ? `，当前在 ${script.chapter} ${script.title}` : ''}）`, `[Voice Studio] Work "${work.title}" (work id ${work.id}${work.kind === 'book' ? `, chapter ${script.chapter}` : ''})`),
+      picked.length ? L(`选中 ${picked.length} 句：${picked.slice(0, 120).map((l) => l.id).join('、')}${picked.length <= 6 ? `\n${picked.map((l) => `${l.id} 〈${l.role}〉${l.text}`).join('\n')}` : ''}`, `Selected ${picked.length} lines: ${picked.slice(0, 120).map((l) => l.id).join(', ')}`) : L('没选句子：指的是整部作品', 'Nothing selected: the whole work'),
+      `${L('要求：', 'Request: ')}${text.trim()}`,
+      L('用 voice_studio 交改动单，我在工作台里试听后决定。', 'Use voice_studio to propose a change sheet; I will review it in the studio.'),
+    ].join('\n')
+    const r = await ask(msg)
+    setNotice(ASK_NOTE[r]())
+    if (r === 'sent') {
+      setWaiting(true)
+      if (!only) setInstruction('')
+      setTimeout(() => setWaiting(false), 180000)
+    }
+  }
+
+  const pending = plan.pending
+  const header = h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 } },
+    h('button', { type: 'button', onClick: () => { stopPlayer(); clip.stop(); onBack() }, style: small() }, L('← 全部作品', '← All work')),
+    h('div', { style: { fontSize: 15.5, fontWeight: 650 } }, work.kind === 'book' ? L(`《${work.title}》`, work.title) : work.title),
+    work.kind === 'book' ? h('select', { 'aria-label': L('章节', 'Chapter'), value: script.chapter, onChange: (e) => { setSelected([]); setChapter(e.target.value) }, style: { ...S.input, width: 'auto', height: 26, fontSize: 12.5 } },
+      script.chapters.map((c) => h('option', { key: c.id, value: c.id }, `${c.title}${c.built ? '' : L('（未导出）', ' (not exported)')}`))) : null,
+    h('span', { style: { fontSize: 12, color: T.secondary } }, [L(`${lines.length} 句`, `${lines.length} lines`), script.totalMs ? clock(script.totalMs) : ''].filter(Boolean).join(' · ')),
+    script.timed ? h('span', { title: L('每句钉在字幕时间上；读不完的导出时自动加快一点（最多 1.3 倍），还超的标红', 'Each line is pinned to its cue time'), style: { fontSize: 11.5, padding: '1px 7px', borderRadius: 8, background: T.layer, color: T.secondary } }, L('按字幕时间', 'Subtitle timing')) : null,
+    h('div', { style: { flex: 1 } }),
+    h('button', { type: 'button', 'data-work-export': '', disabled: Boolean(busy) || !pending, onClick: () => doExport(false), style: { ...(pending ? S.primary : S.button), ...(!pending ? { opacity: 0.5 } : {}) } },
+      busy === 'export' ? L('导出中…', 'Exporting…') : pending ? L(`导出改动${plan.paidChars ? `（约 ${plan.paidChars} 字）` : ''}`, `Export changes${plan.paidChars ? ` (~${plan.paidChars})` : ''}`) : L('已是最新', 'Up to date')),
+    h('button', { type: 'button', onClick: () => chat.add(L(`作品《${work.title}》（作品编号 ${work.id}）目录 ${work.dir}${script.audio ? `\n音频 ${script.audio}` : ''}`, `Work "${work.title}" (id ${work.id}) folder ${work.dir}${script.audio ? `\nAudio ${script.audio}` : ''}`)), style: S.button }, L('添加到对话', 'Add to chat')),
+    h('button', { type: 'button', onClick: () => copyText(work.dir).then((ok) => ok && setNotice(L('已复制目录', 'Folder copied'))), style: S.button }, L('复制目录', 'Copy folder')))
+
+  const timelineOpen = showTimeline ?? Boolean(script.timed || script.tracks?.length)
+  const playbar = h('div', { 'data-work-playbar': '', style: { display: 'flex', alignItems: 'center', gap: 8, padding: '6px 8px', borderRadius: 10, background: T.layer, marginBottom: 10 } },
+    h('button', { type: 'button', onClick: () => { stopPlayer(); clip.toggle() }, disabled: !clip.ready, 'aria-label': clip.playing ? L('暂停', 'Pause') : L('播放', 'Play'), style: { ...S.button, width: 32, padding: 0, background: 'transparent' } }, !script.audio ? '—' : !clip.ready ? '…' : clip.playing ? '❚❚' : '▶'),
+    h('div', { style: { flex: 1, minWidth: 0 } },
+      script.audio && clip.peaks ? h('div', { style: { position: 'relative' } },
+        h(Waveform, { peaks: clip.peaks, height: 36, color: WAVE, positionMs: clip.positionMs, durationMs: clip.durationMs || script.totalMs, onSeek: (ms) => { stopPlayer(); clip.playRange(ms) } }),
+        lines.filter((l) => marked.has(l.id) && l.startMs !== undefined).map((l) => h('div', { key: l.id, title: marked.get(l.id).note || L('这里不好', 'Marked'), style: { position: 'absolute', top: -2, left: `${(l.startMs / (clip.durationMs || script.totalMs || 1)) * 100}%`, fontSize: 11, color: '#d9822b', pointerEvents: 'none' } }, '⚑')))
+        : h('div', { style: { fontSize: 12, color: T.tertiary, lineHeight: '36px' } }, script.audio ? (clip.error || L('读取音频…', 'Loading audio…')) : L('还没导出过：点「导出改动」合成一遍就能听', 'Not exported yet: export once to listen'))),
+    h('span', { style: { fontSize: 12, color: T.secondary, fontVariantNumeric: 'tabular-nums', minWidth: 76, textAlign: 'right' } }, script.totalMs ? `${clock(clip.positionMs)} / ${clock(script.totalMs)}` : ''),
+    h('button', { type: 'button', 'data-work-timeline-toggle': '', onClick: () => setShowTimeline(!timelineOpen), style: { ...small(), ...(timelineOpen ? { borderColor: T.accent, color: T.accent } : {}) } }, L('时间轴', 'Timeline')),
+    h('button', { type: 'button', 'data-work-mark': '', onClick: markHere, title: L('听到不对的地方按一下（快捷键 M）', 'Press when something sounds wrong (M)'), style: { ...small(), color: '#d9822b', borderColor: 'rgba(217,130,43,0.5)' } }, L('⚑ 这里不好', '⚑ Not right')))
+
+  // —— 剧本 ——
+  const filterBar = h('div', { style: { display: 'flex', gap: 6, alignItems: 'center', padding: '6px 8px', borderBottom: `0.5px solid ${T.border}`, flexWrap: 'wrap' } },
+    h('select', { 'aria-label': L('角色', 'Role'), value: filter.role, onChange: (e) => setFilter({ ...filter, role: e.target.value }), style: { ...S.input, width: 'auto', height: 26, fontSize: 12 } },
+      h('option', { value: '' }, L('全部角色', 'All roles')), roles.map((r) => h('option', { key: r, value: r }, r))),
+    h('input', { value: filter.text, onChange: (e) => setFilter({ ...filter, text: e.target.value }), placeholder: L('搜台词', 'Search lines'), style: { ...S.input, width: 120, height: 26, fontSize: 12 } }),
+    h('label', { style: { fontSize: 12, color: T.secondary, display: 'flex', alignItems: 'center', gap: 3 } }, h('input', { type: 'checkbox', checked: filter.stale, onChange: (e) => setFilter({ ...filter, stale: e.target.checked }) }), L('只看没导出的', 'Unexported only')),
+    h('div', { style: { flex: 1 } }),
+    h('button', { type: 'button', onClick: () => setSelected(shown.map((l) => l.id)), style: { ...small(), height: 24 } }, L('全选这些', 'Select these')),
+    selected.length ? h('button', { type: 'button', onClick: () => setSelected([]), style: { ...small(), height: 24 } }, L('取消选择', 'Clear')) : null)
+
+  const row = (l) => {
+    const on = sel.has(l.id)
+    const here = nowLine?.id === l.id
+    return h('div', { key: l.id, 'data-work-line': l.id, onClick: (e) => pick(l, e),
+      style: { display: 'flex', gap: 8, alignItems: 'baseline', padding: '6px 10px', cursor: 'pointer', userSelect: 'none', borderBottom: `0.5px solid ${T.border}`, borderLeft: `3px solid ${on ? T.accent : here ? '#e5534b' : 'transparent'}`, background: on ? 'rgba(59,130,246,0.10)' : here ? T.layer : 'transparent' } },
+    h('span', { style: { width: 54, flexShrink: 0, fontSize: 12, color: colorOf(l.role), overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, l.role),
+    h('div', { style: { flex: 1, minWidth: 0 } },
+      h('div', { style: { fontSize: 13.5, lineHeight: 1.65 } }, l.text),
+      h('div', { style: { fontSize: 11, color: T.tertiary, display: 'flex', gap: 8, flexWrap: 'wrap' } },
+        l.slot ? h('span', { style: { fontVariantNumeric: 'tabular-nums' } }, `${clock(l.slot.startMs)}–${clock(l.slot.endMs)}`) : null,
+        h('span', null, l.voiceName),
+        l.speedBoost && l.speedBoost !== 1 ? h('span', null, `${l.speedBoost}×`) : null,
+        l.overflowMs > 120 ? h('span', { style: { color: '#e5534b' } }, L(`超 ${(l.overflowMs / 1000).toFixed(1)} 秒`, `${(l.overflowMs / 1000).toFixed(1)}s over`)) : null,
+        l.lateMs > 300 ? h('span', { style: { color: '#d9822b' } }, L(`晚 ${(l.lateMs / 1000).toFixed(1)} 秒`, `${(l.lateMs / 1000).toFixed(1)}s late`)) : null,
+        l.durationMs ? h('span', null, clock(l.durationMs)) : null,
+        l.stale && script.builtAt ? h('span', { style: { color: '#d9822b' } }, L('改过，没导出', 'changed, not exported')) : null,
+        marked.has(l.id) ? h('span', { style: { color: '#d9822b' } }, `⚑ ${marked.get(l.id).note || L('这里不好', 'marked')}`) : null,
+        l.readings ? h('span', { title: l.readings }, L('有读音记录', 'readings')) : null)),
+    l.startMs !== undefined ? h('button', { type: 'button', 'aria-label': L('听这句', 'Play line'), onClick: (e) => { e.stopPropagation(); stopPlayer(); clip.playRange(l.startMs, l.endMs) }, style: { ...small(), width: 26, padding: 0, height: 22, flexShrink: 0 } }, '▶') : null)
+  }
+  const scriptPane = h('div', { 'data-work-script': '', style: { border: `0.5px solid ${T.border}`, borderRadius: 10, overflow: 'hidden' } },
+    filterBar,
+    h('div', { style: { maxHeight: 'calc(100vh - 250px)', minHeight: 280, overflowY: 'auto' } }, shown.length ? shown.map(row) : h('div', { style: { ...S.muted, padding: 12 } }, L('没有符合的句子', 'No matching lines'))))
+
+  // —— 右边：说、改动单、历史 ——
+  const selChip = selected.length
+    ? h('span', { style: { fontSize: 12, padding: '2px 8px', borderRadius: 10, background: 'rgba(59,130,246,0.14)', color: T.accent } }, L(`已选 ${selected.length} 句`, `${selected.length} selected`))
+    : h('span', { style: { fontSize: 12, color: T.tertiary } }, L('没选句子：指整部作品。点句子选，Shift 连选，⌘ 多选', 'Nothing selected: the whole work. Click, Shift or ⌘ to select'))
+  const askBox = h('div', { 'data-work-ask': '', style: { border: `0.5px solid ${waiting ? T.accent : T.field}`, borderRadius: 12, padding: 10 } },
+    h('div', { style: { marginBottom: 6 } }, selChip),
+    h('textarea', { 'data-work-instruction': '', value: instruction, rows: 3, onChange: (e) => setInstruction(e.target.value), onKeyDown: (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send() },
+      placeholder: selected.length ? L('对选中的句子说要怎么改……', 'Say what to change in the selected lines…') : L('说要怎么改：把全部阿明换成低一点的男声；旁白慢一点；按角色再分得清楚些……', 'Say what to change: all of Ming in a lower voice; slower narration…'),
+      style: { ...S.input, height: 'auto', padding: '8px 10px', fontSize: 13.5, lineHeight: 1.6, resize: 'vertical', border: 'none', background: T.layer } }),
+    h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, marginTop: 8 } },
+      h('button', { type: 'button', 'data-work-send': '', onClick: () => send(), disabled: !instruction.trim(), style: { ...S.primary, ...(!instruction.trim() ? { opacity: 0.45 } : {}) } }, L('交给 AI', 'Ask the AI')),
+      waiting ? h('span', { style: { fontSize: 12, color: T.accent } }, L('AI 在改，改好会出现在下面…', 'The AI is working…')) : h('span', { style: { fontSize: 11.5, color: T.tertiary } }, L('⌘↩ 发送', '⌘↩ to send'))),
+    !instruction ? h('div', { style: { display: 'flex', gap: 5, flexWrap: 'wrap', marginTop: 8 } }, SUGGEST(selected.length).map((s) => h('button', { key: s, type: 'button', onClick: () => setInstruction(s), style: { ...small(), height: 'auto', padding: '3px 8px', borderRadius: 12, whiteSpace: 'normal', textAlign: 'left', color: T.secondary } }, s))) : null,
+    selected.length ? h(QuickEdit, { lines: lines.filter((l) => sel.has(l.id)), roles, busy, timed: script.timed, onApply: apply }) : null)
+
+  return h('div', { 'data-studio-work': work.kind },
+    header,
+    playbar,
+    timelineOpen ? h(Timeline, { id, script, lines, roles, colorOf, clip, selected, onSelect: setSelected, busy, onApply: apply, onError: setError, onNotice: (r, label) => afterChange(r, label) }) : null,
+    h('div', { style: { display: 'grid', gridTemplateColumns: 'minmax(0, 1.45fr) minmax(300px, 1fr)', gap: 14, alignItems: 'start' } },
+      scriptPane,
+      h('div', { style: { display: 'flex', flexDirection: 'column', gap: 10 } },
+        askBox,
+        h(Message, { error, notice: chat.note || notice }),
+        confirm ? h('div', { style: { ...S.muted, padding: '8px 10px', borderRadius: 8, background: T.layer } },
+          L(`导出要花约 ${confirm.paidChars} 字收费额度，超过了确认阈值。`, `Exporting uses about ${confirm.paidChars} paid characters, over your threshold.`),
+          h('button', { type: 'button', onClick: () => doExport(true), style: { ...S.primary, height: 26, marginLeft: 6, background: T.danger } }, L('确认导出', 'Export anyway'))) : null,
+        data.proposals.map((p) => h(Proposal, { key: p.id, id, proposal: p, lines, clip, onDone: afterChange, onError: setError, onDismissed: load })),
+        h(MarksPanel, { id, marks, lines, clip, onChange: (next) => setData((d) => ({ ...d, marks: next })), onSend: (text, only) => send(text, only), onError: setError }),
+        h(IssuesPanel, { check, checking, onRecheck: runCheck, onSelect: (ids) => setSelected(ids.filter((x) => lines.some((l) => l.id === x))), onSend: (issue) => send(issue.ask, issue.lines.map((x) => lines.find((l) => l.id === x) ?? { id: x, role: '', text: '' })), onExport: () => doExport(false) }),
+        h(CastPanel, { lines, roles, colorOf, busy, onApply: apply }),
+        h(History, { id, history: data.history, onDone: afterChange, onError: setError }))))
+}
+
+/** 选中句子后不经过 AI 的直接改：换声音、改角色、删掉 */
+function QuickEdit({ lines, roles, busy, timed, onApply }) {
+  const [open, setOpen] = useState('')
+  const [voice, setVoice] = useState('')
+  const [role, setRole] = useState('')
+  const ids = lines.map((l) => l.id)
+  return h('div', { style: { marginTop: 8, paddingTop: 8, borderTop: `0.5px solid ${T.border}` } },
+    h('div', { style: { display: 'flex', gap: 5, flexWrap: 'wrap', alignItems: 'center' } },
+      h('span', { style: { fontSize: 11.5, color: T.tertiary } }, L('自己改：', 'Edit yourself:')),
+      h('button', { type: 'button', onClick: () => setOpen(open === 'voice' ? '' : 'voice'), style: small() }, L('换声音', 'Voice')),
+      h('button', { type: 'button', onClick: () => setOpen(open === 'role' ? '' : 'role'), style: small() }, L('改角色', 'Role')),
+      lines.length === 1 ? h('button', { type: 'button', onClick: () => setOpen(open === 'text' ? '' : 'text'), style: small() }, L('改字', 'Text')) : null,
+      timed ? h('button', { type: 'button', onClick: () => setOpen(open === 'time' ? '' : 'time'), style: small() }, L('时间和快慢', 'Timing')) : null,
+      h('button', { type: 'button', disabled: Boolean(busy), onClick: () => onApply([{ op: 'delete', select: { ids } }], L(`删掉 ${ids.length} 句`, `Delete ${ids.length} lines`)), style: { ...small(), color: T.danger } }, L('删掉', 'Delete'))),
+    open === 'voice' ? h('div', { style: { marginTop: 8 } },
+      h(VoicePicker, { value: voice, onChange: setVoice, compact: true }),
+      h('div', { style: { display: 'flex', gap: 6, marginTop: 6 } },
+        h('button', { type: 'button', disabled: !voice || Boolean(busy), onClick: () => onApply([{ op: 'voice', select: { ids }, voice }], L(`${ids.length} 句换声音`, `New voice for ${ids.length} lines`)), style: S.primary }, L('用这个', 'Use it')),
+        h('button', { type: 'button', disabled: Boolean(busy), onClick: () => onApply([{ op: 'voice', select: { ids }, voice: null }], L(`${ids.length} 句恢复跟角色`, `${ids.length} lines follow their role`)), style: small() }, L('恢复跟角色', 'Follow role')))) : null,
+    open === 'role' ? h('div', { style: { display: 'flex', gap: 6, marginTop: 8 } },
+      h('input', { value: role, list: 'work-roles', onChange: (e) => setRole(e.target.value), placeholder: NARRATOR, style: { ...S.input, flex: 1, height: 28 } }),
+      h('datalist', { id: 'work-roles' }, roles.map((r) => h('option', { key: r, value: r }))),
+      h('button', { type: 'button', disabled: Boolean(busy), onClick: () => onApply([{ op: 'role', select: { ids }, role: role || NARRATOR }], L(`${ids.length} 句改成「${role || NARRATOR}」说`, `${ids.length} lines to ${role || NARRATOR}`)), style: S.primary }, L('改', 'Apply'))) : null,
+    open === 'text' && lines.length === 1 ? h(TextEdit, { line: lines[0], busy, onApply }) : null,
+    open === 'time' ? h('div', { style: { display: 'flex', gap: 5, flexWrap: 'wrap', alignItems: 'center', marginTop: 8 } },
+      h('span', { style: { fontSize: 11.5, color: T.secondary } }, L('挪：', 'Move:')),
+      [-500, -200, 200, 500].map((ms) => h('button', { key: ms, type: 'button', disabled: Boolean(busy), onClick: () => onApply([{ op: 'shift', select: { ids }, ms }], L(`${ids.length} 句${ms > 0 ? '往后' : '往前'}挪 ${Math.abs(ms) / 1000} 秒`, `Move ${ids.length} lines ${ms}ms`)), style: { ...small(), height: 24 } }, `${ms > 0 ? '+' : ''}${ms / 1000}s`)),
+      h('span', { style: { fontSize: 11.5, color: T.secondary, marginLeft: 6 } }, L('快慢：', 'Speed:')),
+      h('select', { value: '', disabled: Boolean(busy), onChange: (e) => { const v = e.target.value; if (!v) return; onApply([{ op: 'speedLine', select: { ids }, ratio: v === 'auto' ? null : Number(v) }], v === 'auto' ? L(`${ids.length} 句快慢交回自动`, 'Auto speed') : L(`${ids.length} 句调到 ${v} 倍`, `Speed ${v}×`)) }, style: { ...S.input, width: 'auto', height: 24, fontSize: 12 } },
+        h('option', { value: '' }, L('选…', 'Pick…')), h('option', { value: 'auto' }, L('自动', 'Auto')), ['0.9', '1', '1.1', '1.2', '1.3', '1.4', '1.5'].map((v) => h('option', { key: v, value: v }, `${v}×`)))) : null)
+}
+
+function TextEdit({ line, busy, onApply }) {
+  const [text, setText] = useState(line.text)
+  return h('div', { style: { marginTop: 8 } },
+    h('textarea', { value: text, rows: 3, onChange: (e) => setText(e.target.value), style: { ...S.input, height: 'auto', padding: '6px 8px', lineHeight: 1.6 } }),
+    h('button', { type: 'button', disabled: Boolean(busy) || !text.trim() || text === line.text, onClick: () => onApply([{ op: 'text', id: line.id, text }], L(`改 ${line.id} 的字`, `Edit ${line.id}`)), style: { ...S.primary, marginTop: 6 } }, L('改', 'Apply')))
+}
+
+/** 改动单：几个方案；每句前后对比，A 放原来的，B 试听改后的；可以只收几句 */
+function Proposal({ id, proposal, lines, clip, onDone, onError, onDismissed }) {
+  usePlayer()
+  const [variant, setVariant] = useState(0)
+  const [skip, setSkip] = useState([]) // 不收的句子
+  const [busy, setBusy] = useState(false)
+  const [cycling, setCycling] = useState(null) // 正在轮流听：{ line, variant }
+  const cycleStop = useRef(false)
+  const v = proposal.variants[variant]
+  /** 同一句，每个方案轮流放一遍，正在放的方案亮起来 */
+  const cycle = async (lineIdToPlay) => {
+    if (cycling) { cycleStop.current = true; stopPlayer(); return }
+    cycleStop.current = false
+    clip.stop()
+    for (const x of proposal.variants) {
+      const c = x.changes.find((y) => y.id === lineIdToPlay)
+      if (!c?.after || cycleStop.current) continue
+      setCycling({ line: lineIdToPlay, variant: x.index })
+      try {
+        await play(`cycle:${proposal.id}:${x.index}:${lineIdToPlay}`, { code: c.after.voice, text: c.after.text })
+        await untilStopped()
+      } catch (e) {
+        onError(e.message)
+        break
+      }
+    }
+    setCycling(null)
+  }
+  const byId = new Map(lines.map((l) => [l.id, l]))
+  const accept = async () => {
+    setBusy(true)
+    try {
+      const only = skip.length && !v.global ? v.changes.map((c) => c.id).filter((x) => !skip.includes(x)) : undefined
+      const r = await api('studioAccept', { id, proposal: proposal.id, variant, only }, 900000)
+      stopPlayer()
+      onDone(r, L(`已收下「${proposal.title}${proposal.variants.length > 1 ? `：${v.label}` : ''}」`, `Accepted "${proposal.title}"`))
+    } catch (e) {
+      onError(e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const dismiss = async () => {
+    await api('studioDismiss', { id, proposal: proposal.id }).catch(() => {})
+    onDismissed()
+  }
+  const changeRow = (c) => {
+    const now = byId.get(c.id)
+    const keyB = `ab:${proposal.id}:${variant}:${c.id}`
+    const off = skip.includes(c.id)
+    const textChanged = c.before && c.after && c.before.text !== c.after.text
+    return h('div', { key: c.id, 'data-proposal-change': c.id, style: { padding: '6px 0', borderBottom: `0.5px solid ${T.border}`, opacity: off ? 0.45 : 1 } },
+      h('div', { style: { display: 'flex', alignItems: 'center', gap: 6 } },
+        !v.global ? h('input', { type: 'checkbox', checked: !off, 'aria-label': L('收这一句', 'Include'), onChange: () => setSkip(off ? skip.filter((x) => x !== c.id) : [...skip, c.id]) }) : null,
+        h('span', { style: { fontSize: 11, color: T.tertiary, width: 46 } }, c.id),
+        h('span', { style: { fontSize: 12, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
+          c.after ? `${c.after.role} · ` : '', c.before?.voiceName !== c.after?.voiceName ? `${c.before?.voiceName ?? '—'} → ${c.after?.voiceName ?? L('删掉', 'deleted')}` : c.after?.voiceName ?? '',
+          c.what.includes('speed') && c.before && c.after ? ` · ${L('快慢', 'speed')} ${ratioOf(c.before.speed)} → ${ratioOf(c.after.speed)}` : '',
+          c.what.includes('slot') && c.before?.slot && c.after?.slot ? ` · ${L('时间', 'time')} ${slotText(c.before.slot)} → ${slotText(c.after.slot)}` : ''),
+        h('button', { type: 'button', title: L('原来的', 'Before'), disabled: now?.startMs === undefined, onClick: () => { stopPlayer(); clip.playRange(now.startMs, now.endMs) }, style: { ...small(), height: 22, padding: '0 7px' } }, 'A'),
+        proposal.variants.length > 1 && c.after ? h('button', { type: 'button', 'data-cycle': c.id, title: L('同一句，每个方案轮流听', 'Hear every option for this line'), onClick: () => cycle(c.id), style: { ...small(), height: 22, padding: '0 7px', ...(cycling?.line === c.id ? { borderColor: T.accent, color: T.accent } : {}) } }, cycling?.line === c.id ? L('停', 'Stop') : L('轮流听', 'Compare')) : null,
+        c.after ? h('button', { type: 'button', title: L('改后的（试听）', 'After (preview)'), onClick: () => { clip.stop(); play(keyB, { code: c.after.voice, text: c.after.text }).catch((e) => onError(e.message)) }, style: { ...small(), height: 22, padding: '0 7px', ...(player.key === keyB ? { borderColor: T.accent, color: T.accent } : {}) } }, player.key === keyB ? (player.loading ? '…' : '■') : 'B') : null),
+      h('div', { style: { fontSize: 12.5, lineHeight: 1.6, marginLeft: v.global ? 0 : 22, color: T.secondary } },
+        textChanged ? h('span', null, h('s', null, c.before.text), ' → ', h('span', { style: { color: T.text } }, c.after.text)) : (c.after ?? c.before).text))
+  }
+  return h('div', { 'data-proposal': proposal.id, style: { border: `1px solid ${T.accent}`, borderRadius: 12, padding: 10 } },
+    h('div', { style: { display: 'flex', alignItems: 'center', gap: 6 } },
+      h('span', { style: { fontSize: 11, padding: '1px 6px', borderRadius: 8, background: 'rgba(59,130,246,0.14)', color: T.accent } }, proposal.by === 'ai' ? L('AI 的改动单', 'From the AI') : L('改动单', 'Change sheet')),
+      h('div', { style: { fontSize: 13.5, fontWeight: 600, flex: 1, minWidth: 0 } }, proposal.title)),
+    proposal.note ? h('div', { style: { fontSize: 12, color: T.secondary, marginTop: 4 } }, proposal.note) : null,
+    proposal.variants.length > 1 ? h('div', { style: { display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 8 } },
+      proposal.variants.map((x) => h('button', { key: x.index, type: 'button', onClick: () => { setVariant(x.index); setSkip([]); if (!cycling) stopPlayer() }, style: { ...small(), ...(variant === x.index ? { background: T.accent, color: '#fff', borderColor: T.accent } : {}), ...(cycling?.variant === x.index ? { boxShadow: '0 0 0 2px rgba(217,130,43,0.8)' } : {}) } }, `${x.index + 1}. ${x.label}${cycling?.variant === x.index ? ' ♪' : ''}`))) : null,
+    h('div', { style: { fontSize: 12, color: T.secondary, margin: '8px 0 4px' } },
+      L(`改 ${v.changed} 句，重新合成 ${v.resynth} 句，${v.paidChars ? `约 ${v.paidChars} 字收费` : '免费'}`, `${v.changed} lines, ${v.resynth} re-rendered, ${v.paidChars ? `~${v.paidChars} paid characters` : 'free'}`),
+      h('span', { style: { color: T.tertiary } }, L(' · A 原来的，B 改后的', ' · A before, B after'))),
+    h('div', { style: { maxHeight: 260, overflowY: 'auto' } }, v.changes.slice(0, 60).map(changeRow),
+      v.changes.length > 60 || v.more ? h('div', { style: { fontSize: 11.5, color: T.tertiary, padding: '6px 0' } }, L(`还有 ${v.changes.length - 60 + (v.more ?? 0)} 句同样的改动`, `${v.changes.length - 60 + (v.more ?? 0)} more`)) : null),
+    h('div', { style: { display: 'flex', gap: 6, marginTop: 8 } },
+      h('button', { type: 'button', 'data-proposal-accept': '', disabled: busy, onClick: accept, style: S.primary }, busy ? L('收下中…', 'Applying…') : skip.length ? L(`收下 ${v.changed - skip.length} 句`, `Accept ${v.changed - skip.length}`) : L('收下', 'Accept')),
+      h('button', { type: 'button', disabled: busy, onClick: dismiss, style: S.button }, L('不要', 'Dismiss'))))
+}
+
+/** 角色和声音：一眼看清谁用什么声音，点「换」直接改（一步历史） */
+function CastPanel({ lines, roles, colorOf, busy, onApply }) {
+  const [open, setOpen] = useState(null)
+  const [voice, setVoice] = useState('')
+  const stats = roles.map((r) => {
+    const own = lines.filter((l) => l.role === r)
+    const voices = [...new Set(own.map((l) => l.voiceName))]
+    return { role: r, count: own.length, voices }
+  })
+  return h('div', { 'data-work-cast': '', style: { border: `0.5px solid ${T.border}`, borderRadius: 12, padding: '8px 10px' } },
+    h('div', { style: { ...S.title, marginBottom: 4 } }, L('角色和声音', 'Characters and voices')),
+    stats.map((s) => h('div', { key: s.role, style: { padding: '4px 0', borderBottom: `0.5px solid ${T.border}` } },
+      h('div', { style: { display: 'flex', alignItems: 'center', gap: 6 } },
+        h('span', { style: { fontSize: 12.5, color: colorOf(s.role), fontWeight: 600 } }, s.role),
+        h('span', { style: { fontSize: 11, color: T.tertiary } }, L(`${s.count} 句`, `${s.count}`)),
+        h('span', { style: { flex: 1, fontSize: 12, color: T.secondary, textAlign: 'right', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, s.voices.join('、')),
+        h('button', { type: 'button', onClick: () => { setOpen(open === s.role ? null : s.role); setVoice('') }, style: { ...small(), height: 22 } }, open === s.role ? L('收起', 'Close') : L('换', 'Change'))),
+      open === s.role ? h('div', { style: { marginTop: 6 } },
+        h(VoicePicker, { value: voice, onChange: setVoice, compact: true }),
+        h('button', { type: 'button', disabled: !voice || Boolean(busy), onClick: () => { onApply([{ op: 'cast', role: s.role, voice }], L(`${s.role}换声音`, `New voice for ${s.role}`)); setOpen(null) }, style: { ...S.primary, marginTop: 6 } }, L(`${s.role}都用这个`, `Use for ${s.role}`))) : null)),
+    h('div', { style: { fontSize: 11, color: T.tertiary, marginTop: 6 } }, L('单句另换过声音的，换角色声音时不受影响。', 'Lines with their own voice keep it.')))
+}
+
+function History({ id, history, onDone, onError }) {
+  const [busy, setBusy] = useState('')
+  if (!history.length) return null
+  const undo = async (h0) => {
+    setBusy(h0.id)
+    try {
+      const r = await api('studioUndo', { id, history: h0.id }, 900000)
+      onDone(r, L(`已撤销「${h0.label}」${r.undone.length > 1 ? `和它之后的 ${r.undone.length - 1} 步` : ''}`, `Undid "${h0.label}"`))
+    } catch (e) {
+      onError(e.message)
+    } finally {
+      setBusy('')
+    }
+  }
+  return h('div', { 'data-work-history': '', style: { border: `0.5px solid ${T.border}`, borderRadius: 12, padding: '8px 10px' } },
+    h('div', { style: { ...S.title, marginBottom: 4 } }, L('历史', 'History')),
+    history.slice(0, 12).map((x) => h('div', { key: x.id, style: { display: 'flex', alignItems: 'center', gap: 6, padding: '3px 0', fontSize: 12, opacity: x.undone ? 0.45 : 1 } },
+      h('span', { style: { fontSize: 10.5, padding: '0 5px', borderRadius: 6, background: T.layer, color: T.secondary } }, x.by === 'ai' ? 'AI' : L('我', 'Me')),
+      h('span', { style: { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textDecoration: x.undone ? 'line-through' : 'none' } }, x.label),
+      h('span', { style: { fontSize: 11, color: T.tertiary } }, L(`${x.changed} 处`, `${x.changed}`)),
+      !x.undone ? h('button', { type: 'button', disabled: Boolean(busy), onClick: () => undo(x), style: { ...small(), height: 22 } }, busy === x.id ? '…' : L('撤销', 'Undo')) : null)))
+}
+
+/** 体检：不花钱、不用 AI 查出来的问题；每条可以选中那些句子，或者交给 AI 修 */
+function IssuesPanel({ check, checking, onRecheck, onSelect, onSend, onExport }) {
+  const issues = check?.issues ?? []
+  const warn = issues.filter((i) => i.level === 'warn').length
+  return h('div', { 'data-work-issues': '', style: { border: `0.5px solid ${warn ? 'rgba(217,130,43,0.6)' : T.border}`, borderRadius: 12, padding: '8px 10px' } },
+    h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, marginBottom: issues.length ? 4 : 0 } },
+      h('div', { style: { ...S.title, marginBottom: 0 } }, L('体检', 'Check')),
+      h('span', { style: { fontSize: 12, color: warn ? '#d9822b' : T.ok } }, checking ? L('查着…', 'Checking…') : !check ? '' : issues.length ? L(`${issues.length} 个问题`, `${issues.length} issues`) : L('没发现问题', 'All good')),
+      h('div', { style: { flex: 1 } }),
+      h('button', { type: 'button', disabled: checking, onClick: onRecheck, style: { ...small(), height: 22 } }, L('重新查', 'Recheck'))),
+    issues.map((i) => h('div', { key: i.key, 'data-issue': i.key, style: { padding: '6px 0', borderTop: `0.5px solid ${T.border}` } },
+      h('div', { style: { fontSize: 12.5, fontWeight: 600, color: i.level === 'warn' ? '#d9822b' : T.text } }, i.title),
+      i.detail ? h('div', { style: { fontSize: 11.5, color: T.secondary, lineHeight: 1.5, marginTop: 2, wordBreak: 'break-all' } }, i.detail) : null,
+      h('div', { style: { display: 'flex', gap: 5, marginTop: 5 } },
+        i.lines?.length ? h('button', { type: 'button', onClick: () => onSelect(i.lines), style: { ...small(), height: 22 } }, L('选中这些句子', 'Select lines')) : null,
+        i.action === 'export' ? h('button', { type: 'button', onClick: onExport, style: { ...small(), height: 22 } }, L('导出', 'Export')) : null,
+        i.ask ? h('button', { type: 'button', onClick: () => onSend(i), style: { ...small(), height: 22, color: T.accent, borderColor: T.accent } }, L('交给 AI 修', 'Ask the AI to fix')) : null))),
+    h('div', { style: { fontSize: 11, color: T.tertiary, marginTop: 4 } }, L('查读音、快慢（漏读多读）、音量、太长的句子、角色撞声音。不花钱。', 'Checks readings, pace, loudness, long lines and shared voices. Free.')))
+}
+
+/** 「这里不好」：听的时候标的句子。写几个字说哪里不好（可以不写），攒几个一起交给 AI */
+function MarksPanel({ id, marks, lines, clip, onChange, onSend, onError }) {
+  if (!marks.length) return null
+  const byId = new Map(lines.map((l) => [l.id, l]))
+  const save = async (m, note) => {
+    if (note === m.note) return
+    try {
+      onChange((await api('studioMarkUpdate', { id, mark: m.id, note })).marks)
+    } catch (e) {
+      onError(e.message)
+    }
+  }
+  const remove = async (m) => {
+    try {
+      onChange((await api('studioMarkUpdate', { id, mark: m.id, remove: true })).marks)
+    } catch (e) {
+      onError(e.message)
+    }
+  }
+  const sendAll = () => onSend([
+    L(`我在 ${marks.length} 句上标了「这里不好」：`, `I marked ${marks.length} lines as not right:`),
+    ...marks.map((m) => `${m.line} 「${m.text}」${m.note ? L(` 理由：${m.note}`, ` — ${m.note}`) : L(' （没写理由）', ' (no reason given)')}`),
+    L('先用 check 看这些句子的读音、时长。逐句判断问题在哪（读错字、语气、停顿、声音不合适……），交改动单；拿不准的给 2 个方案让我听。', 'Run check first, work out what is wrong with each, and propose a change sheet; give 2 options where unsure.'),
+  ].join('\n'), marks.map((m) => byId.get(m.line) ?? { id: m.line, role: '', text: m.text }))
+  return h('div', { 'data-work-marks': '', style: { border: '0.5px solid rgba(217,130,43,0.6)', borderRadius: 12, padding: '8px 10px' } },
+    h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 } },
+      h('div', { style: { ...S.title, marginBottom: 0, color: '#d9822b' } }, L(`⚑ 这里不好（${marks.length}）`, `⚑ Marked (${marks.length})`)),
+      h('div', { style: { flex: 1 } }),
+      h('button', { type: 'button', 'data-marks-send': '', onClick: sendAll, style: { ...S.primary, height: 24 } }, L('交给 AI 处理', 'Ask the AI'))),
+    marks.map((m) => {
+      const line = byId.get(m.line)
+      return h('div', { key: m.id, 'data-mark': m.line, style: { padding: '5px 0', borderTop: `0.5px solid ${T.border}` } },
+        h('div', { style: { display: 'flex', alignItems: 'center', gap: 6 } },
+          h('span', { style: { fontSize: 11, color: T.tertiary, width: 50 } }, m.line),
+          h('span', { style: { fontSize: 12.5, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, m.text),
+          line?.startMs !== undefined ? h('button', { type: 'button', 'aria-label': L('听这句', 'Play'), onClick: () => { stopPlayer(); clip.playRange(line.startMs, line.endMs) }, style: { ...small(), height: 22, width: 24, padding: 0 } }, '▶') : null,
+          h('button', { type: 'button', 'aria-label': L('去掉标记', 'Remove'), onClick: () => remove(m), style: { ...small(), height: 22, width: 24, padding: 0 } }, '×')),
+        h('input', { defaultValue: m.note, placeholder: L('哪里不好？（可以不写）比如：语气太平、读错了、停顿太长', 'What is wrong? (optional)'), onBlur: (e) => save(m, e.target.value.trim()), onKeyDown: (e) => { if (e.key === 'Enter') e.target.blur() }, style: { ...S.input, height: 26, fontSize: 12, marginTop: 4 } }))
+    }))
+}
