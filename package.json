@@ -1,6 +1,6 @@
 {
   "name": "dsh-voice-engine",
-  "version": "0.8.1",
+  "version": "0.9.0",
   "description": "声音引擎：朗读、配音字幕、有声书、分角色对白、用自己的声音合成、实时发音、转写。讯飞、Edge、本机 Ming、小米 MiMo、DeepSeek 语音、硅基流动等免费和收费的声音都能接，也给别的插件和软件用。· Voice engine for DeepSeek Harness: read aloud, dubbing with subtitles, audiobooks, your own cloned voice, real-time speech and transcription, from free and paid voice sources, shared with other plugins and apps.",
   "keywords": [
     "dsh-plugin",
