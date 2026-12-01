@@ -4,7 +4,7 @@ import { L, S, T, api, h, sourceListeners, useCallback, useEffect, useState } fr
 import { MyVoicesCard } from './clone.js'
 import { useCardOpen } from './common.js'
 import { OutletCard } from './outlet.js'
-import { CredentialsCard, EngineCard } from './sources.js'
+import { CredentialsCard, EngineCard, InstallCard } from './sources.js'
 
 export function SettingsSection() {
   const [status, setStatus] = useState(null)
@@ -35,8 +35,9 @@ export function SettingsSection() {
     sourceListeners.forEach((fn) => fn())
   }
   const ready = (status?.scenes ?? []).filter((s) => s.status === 'available')
-  // 要填凭据的来源，一家一张卡片；没勾选的不显示
-  const needsCreds = (status?.providers ?? []).filter((p) => p.on && p.setup?.type === 'credentials')
+  // 每一家一张「开通」卡片，没勾选的也显示（先开通再勾选）：要填 Key 的给链接和填写框，本机的给下载按钮
+  const needsCreds = (status?.providers ?? []).filter((p) => p.setup?.type === 'credentials')
+  const installs = (status?.providers ?? []).filter((p) => p.setup?.installable)
 
   return h('div', { style: { color: T.text, fontSize: 13, maxWidth: 620 } },
     status ? h(EngineCard, { status, open: cards.engine ?? false, onToggle: () => toggleCard('engine', false), settingsBusy: Boolean(busy), setSetting, onChanged: refresh }) : null,
@@ -45,11 +46,12 @@ export function SettingsSection() {
 
     needsCreds.map((p) => {
       const setup = status.setups?.[p.id]
-      const fallback = !setup?.configured // 没填过的时候默认展开
+      const fallback = p.on && !setup?.configured // 勾选了又没填好的默认展开
       // 讯飞沿用 0.7.0 的 creds，展开状态不丢
       const key = p.id === 'xfyun' ? 'creds' : `creds-${p.id}`
       return h(CredentialsCard, { key: p.id, provider: p, setup, open: cards[key] ?? fallback, onToggle: () => toggleCard(key, fallback), onStatus })
     }),
+    installs.map((p) => h(InstallCard, { key: p.id, provider: p, open: cards[`install-${p.id}`] ?? (p.on && !p.ready), onToggle: () => toggleCard(`install-${p.id}`, p.on && !p.ready), onStatus })),
     error ? h('div', { style: { ...S.muted, color: T.danger, marginBottom: 8 } }, error) : null,
 
     status ? h('div', { style: S.card },

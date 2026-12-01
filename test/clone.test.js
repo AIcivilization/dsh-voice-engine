@@ -122,7 +122,10 @@ test('设置页接口：经过 HTTP 处理新建、删除、回放原录音（�
   assert.equal(analyzeWav(Buffer.from(await ref.arrayBuffer())).durationMs, 10000)
   const gone = await (await call(api, { action: 'cloneDelete', id: made.profile.id })).json()
   assert.deepEqual([gone.ok, gone.profiles.length], [true, 0])
-  assert.equal((await (await call(api, { action: 'install', provider: 'ming' })).json()).ok, false, 'Ming 不能在这里装')
+  const info = await (await call(api, { action: 'installInfo', provider: 'ming' })).json()
+  assert.equal(info.ok, true, info.error)
+  assert.equal(typeof info.info.supported, 'boolean')
+  assert.ok(!/dsh-her|tingdong/.test(info.info.where), '别处装的不显示路径')
 })
 
 test('录音清理：去低频、剪首尾静音、压峰值；老的「我的声音」第一次用时清理，原录音留着', async () => {

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { setDshCredentials } from '../lib/credstore.js'
 import { synthesizeAny } from '../lib/engine/index.js'
-import { isOn, providerSummaries, warmProviders } from '../lib/engine/registry.js'
+import { getProvider, isOn, providerSummaries, warmProviders } from '../lib/engine/registry.js'
 import { decodeWav } from '../lib/engine/providers/http.js'
 import { createActions } from '../lib/routes.js'
 import { makeEnv } from './helpers.js'
@@ -29,6 +29,10 @@ function wav({ seconds = 0.5, rate = 24000, channels = 1, bits = 16, float = fal
 function fakeCloud() {
   const calls = []
   const fetchImpl = async (url, init) => {
+    if (url.includes('/user/balance')) {
+      if (!['Bearer sk-dsh-login', 'Bearer sk-own-key-1234567890'].includes(init.headers.authorization)) return new Response('{}', { status: 401 })
+      return new Response(JSON.stringify({ is_available: true, balance_infos: [{ currency: 'CNY', total_balance: '12.50' }] }))
+    }
     const body = JSON.parse(init.body.toString())
     calls.push({ url, headers: init.headers, body })
     if (url.includes('xiaomimimo')) {
@@ -36,7 +40,7 @@ function fakeCloud() {
       return new Response(JSON.stringify({ choices: [{ message: { audio: { data: wav({ channels: 2 }).toString('base64') } } }] }))
     }
     if (url.includes('deepseek')) {
-      if (init.headers.authorization !== 'Bearer sk-dsh-login') return new Response('{"error":{"message":"no"}}', { status: 401 })
+      if (!['Bearer sk-dsh-login', 'Bearer sk-own-key-1234567890'].includes(init.headers.authorization)) return new Response('{"error":{"message":"no"}}', { status: 401 })
       return new Response(wav({ streaming: true, float: true, bits: 32 }), { headers: { 'content-type': 'audio/wav' } })
     }
     return new Response('nope', { status: 404 })
@@ -74,7 +78,7 @@ test('小米 MiMo：默认勾选但没 Key 时用不了；填了 Key 能检测�
   void env
 })
 
-test('DeepSeek 语音：免配置，用 DSH 凭据库里的登录 Key；没登录说清楚；按字收费', async () => {
+test('DeepSeek 语音：默认用 DSH 登录的账号；也能填自己的 Key（优先用）；检测查余额不花钱；没登录说清楚；按字收费', async () => {
   const { env, deps, calls } = await setup()
   setDshCredentials(null)
   await warmProviders(env)
@@ -85,11 +89,25 @@ test('DeepSeek 语音：免配置，用 DSH 凭据库里的登录 Key；没登�
   setDshCredentials({ resolve: async (ref) => { asked.push(ref); return ref === 'DEEPSEEK_API_KEY' ? { value: 'sk-dsh-login' } : null } })
   await warmProviders(env)
   const summary = providerSummaries(env).find((p) => p.id === 'deepseek')
-  assert.deepEqual([summary.ready, summary.setup.type, summary.cost], [true, 'ambient', 'paid'])
+  assert.deepEqual([summary.ready, summary.setup.type, summary.setup.optional, summary.cost], [true, 'credentials', true, 'paid'])
   const r = await synthesizeAny({ voice: 'tide', text: '你好世界', format: 'wav', speed: 1.5 }, deps)
   assert.deepEqual([r.engine, r.voice, r.charged], ['deepseek', 'deepseek:tide', 4])
   assert.ok(r.warnings.some((w) => /不能调语速/.test(w)))
   assert.deepEqual(calls.at(-1).body, { text: '你好世界', voice_id: 'tide', format: 'wav' })
   assert.ok(asked.includes('DEEPSEEK_API_KEY'))
+  const ds = getProvider('deepseek')
+  assert.match(ds.setup.state(env).summary, /DSH 登录/)
+  assert.ok(ds.setup.state(env).links.some((l) => l.url.includes('platform.deepseek.com/api_keys')))
+  const checked = await ds.setup.check(env, deps)
+  assert.equal(checked.ok, true)
+  assert.match(checked.steps[0].detail, /余额 12.50 元/)
+
+  // 自己填的 Key 优先
+  await assert.rejects(ds.setup.save({ apiKey: 'short' }, env), /看起来不对/)
+  await ds.setup.save({ apiKey: 'sk-own-key-1234567890' }, env)
+  assert.match(ds.setup.state(env).summary, /自己填的 Key/)
+  await synthesizeAny({ voice: 'stella', text: '好', format: 'wav' }, deps)
+  assert.equal(calls.at(-1).headers.authorization, 'Bearer sk-own-key-1234567890')
+  await ds.setup.clear(env)
   setDshCredentials(null)
 })

@@ -1,4 +1,4 @@
-"""Ming 语音的常驻进程。来自 dsh-go（听懂，MIT），原样复制；lib/engine/ming.js 用本机 Ming 的 Python 启动它。
+"""Ming 语音的常驻进程。lib/engine/ming.js 用本机 Ming 的 Python 启动它。
 
 
 One JSON request per line on stdin, one JSON reply per line on stdout; the

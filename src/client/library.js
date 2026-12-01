@@ -3,6 +3,7 @@ import { SEND_ERROR, library, pickText, sendToChat } from './chat.js'
 import { AUDIO_API, GROUPS, L, LANGS, MAX_COMPARE, S, T, TRY_TEXT, USE_CHIPS, api, h, kindOf, lang, pname, post, sourceListeners, useCallback, useEffect, useRef, useState, voiceMeta } from './core.js'
 import { play, player, stopPlayer, usePlayer } from './player.js'
 import { CompareList, VoiceRow } from './voice-row.js'
+import { StudioLauncher } from './studio/open.js'
 
 // —— 右侧栏：音色库。每家一栏；收费的那栏很长，默认收起 ——
 export const PAGE = 60
@@ -31,12 +32,15 @@ export function Section({ provider, count, open, onToggle, children }) {
 export function EngineNote({ provider, onInstalled }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [started, setStarted] = useState(false)
   if (!provider || provider.ready) return null
+  const background = provider.id === 'ming' // 下载约 2 GB，在后台装
   const install = async () => {
     setBusy(true)
     setError('')
     try {
       await api('install', { provider: provider.id }, 600000)
+      if (background) setStarted(true)
       onInstalled()
     } catch (e) {
       setError(e.message)
@@ -46,7 +50,8 @@ export function EngineNote({ provider, onInstalled }) {
   }
   return h('div', { style: { ...S.muted, padding: '6px 8px', borderRadius: 7, background: T.layer, marginBottom: 6 } },
     provider.reason, provider.fix ? `。${provider.fix}` : '',
-    provider.setup?.type === 'install' ? h('button', { type: 'button', onClick: install, disabled: busy, style: { ...S.button, height: 22, padding: '0 7px', fontSize: 11.5, marginLeft: 4 } }, busy ? L('安装中…', 'Installing…') : L('安装', 'Install')) : null,
+    provider.setup?.type === 'install' && !started && !/正在安装/.test(provider.reason ?? '') ? h('button', { type: 'button', onClick: install, disabled: busy, style: { ...S.button, height: 22, padding: '0 7px', fontSize: 11.5, marginLeft: 4 } }, busy ? L('开始…', 'Starting…') : background ? L('下载安装（约 2 GB）', 'Download (about 2 GB)') : L('安装', 'Install')) : null,
+    started ? h('div', { style: { color: T.ok } }, L('已经开始下载。进度在「设置 → 声音引擎 → Ming：安装」，装好就能用。', 'Download started. Progress is under Settings → Voice Engine → Ming: install.')) : null,
     error ? h('div', { style: { color: T.danger } }, error) : null)
 }
 
@@ -246,6 +251,7 @@ export function VoiceLibrary(props) {
       (others[p.id]?.voices ?? []).map(row))
 
   return h('div', { 'data-voice-library': '', style: { height: '100%', overflowY: 'auto', padding: '12px 14px', boxSizing: 'border-box', color: T.text, fontSize: 13 } },
+    h(StudioLauncher),
     meta ? h('div', { style: { fontSize: 12.5, marginBottom: 8 } },
       L('默认音色：', 'Default voice: '),
       h('strong', null, meta.default.name),

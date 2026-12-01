@@ -16,7 +16,7 @@
 | 读音检查 | 讯飞超拟人音色返回每个字实际的读音，AI 发现读错会自己改 |
 | 转写 | 音频、视频转成文字和字幕，能区分说话人 |
 | 实时发音 | 文字一边来、声音一边出，可以打断，给交互对话用 |
-| 给别的软件用 | DSH 插件、dsh-her、AnyAudio、能接 OpenAI 语音的软件、你自己的程序都能用这里的声音 |
+| 给别的软件用 | DSH 里的插件、能接 OpenAI 或小米 MiMo 语音的软件、你自己的程序都能用这里的声音 |
 
 ## 安装
 
@@ -30,23 +30,23 @@ dsh plugin --profile desktop add dsh-voice-engine
 
 ## 第一次设置
 
-打开 **设置 → 声音引擎 → 声音引擎接入口**，勾选要用的声音来源。分两组，每组可以一键全勾、全不勾：
+打开 **设置 → 声音引擎 → 声音引擎接入口**，勾选要用的声音来源。分两组，每组可以一键全勾、全不勾。每一家下面都有自己的卡片：要填 Key 的给注册、登录、拿 Key 的链接和填写框，本机的给「下载安装」按钮；没勾选也能先开通。
 
 **免费**
 
 | 来源 | 要做什么 |
 |---|---|
-| Edge | 要联网。在音色库 Edge 一栏点「安装」，几十秒 |
-| Ming | 在本机合成、不联网，只支持 Apple 芯片的 Mac；装了 dsh-her 或「听懂」就能直接用 |
+| Edge | 要联网。在「Edge：安装」卡片（或音色库 Edge 一栏）点「安装」，几十秒 |
+| Ming | 在本机合成、不联网，只支持 Apple 芯片、macOS 14 以上的 Mac。在「Ming：安装」卡片点「下载安装」：约 1.6 GB 的声音模型加约 450 MB 的程序，显示进度，可以取消，下次接着下；不要了点「删掉」释放空间 |
 | 小米 MiMo | 官方标的是限时免费。点卡片上的链接，用小米账号新建一个 API Key 填进来 |
 
 **收费**（扣你自己账号的额度）
 
 | 来源 | 要做什么 |
 |---|---|
-| 讯飞 | 在[讯飞控制台](https://console.xfyun.cn/services/uts)语音服务页右上角复制 APPID、APISecret、APIKey，填进「讯飞凭据」，点「保存并检测」 |
-| DeepSeek 语音 | 不用填：直接用 DSH 登录的 DeepSeek 账号，按字从余额扣 |
-| 火山引擎 | 默认不勾。用来把「我的声音」训练到云端 |
+| 讯飞 | 卡片上有注册登录、新建应用、各服务页的链接。在超拟人合成服务页右上角复制 APPID、APISecret、APIKey 填进来，点「保存并检测」 |
+| DeepSeek 语音 | 默认直接用 DSH 登录的 DeepSeek 账号；也可以到 DeepSeek 开放平台新建一个 API Key 填进来（填了优先用它）。「检测」会显示余额，不花钱 |
+| 火山引擎 | 默认不勾。用来把「我的声音」训练到云端。卡片上有注册登录、开通服务、API Key 管理的链接 |
 
 讯飞要在控制台开通：[超拟人合成](https://console.xfyun.cn/services/uts)（主力，有读音反馈）、[在线语音合成](https://console.xfyun.cn/services/tts)（方言和部分外语）、[极速录音转写](https://console.xfyun.cn/services/ost)（转写）。音色授权和字符量要分别有。
 
@@ -188,9 +188,8 @@ AI 推荐音色时，候选出现在输入框上方，试听、对比后点「�
 | 谁 | 怎么接 |
 |---|---|
 | DSH 里的插件 | 注入 `voiceEngine` 服务：`ctx.inject(['voiceEngine'], (c) => c.voiceEngine.speak('你好'))`，不用设置 |
-| dsh-her | 自动接上：在她的声音设置里选「声音引擎」下的音色 |
-| AnyAudio | 配音引擎选 MiMo，「API 地址」填出口地址，「API Key」填令牌，音色写声音引擎的编号 |
 | 能接 OpenAI 语音的软件 | Base URL 填出口地址，API Key 填令牌 |
+| 能改小米 MiMo 接口地址的软件 | 「API 地址」填出口地址，「API Key」填令牌，音色写声音引擎的编号 |
 | 你自己的程序 | 本机接口（合成、查音色、实时发音）或 Node.js SDK：`import { speak, openStream } from 'dsh-voice-engine/sdk'` |
 
 ```bash

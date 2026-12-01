@@ -348,3 +348,19 @@ test('界面代码能加载，注册三处插槽，崩了不影响插件', async
   assert.deepEqual(slots.sort(), ['conversation.composer.dock', 'conversation.view', 'settings.section'])
   assert.doesNotThrow(() => client.apply({ slots: { inject: () => { throw new Error('boom') } } }))
 })
+
+test('发布的文件里不出现别的产品：只有找本机已装好的程序用的路径和模型下载地址例外', async () => {
+  const { readdir, readFile, stat } = await import('node:fs/promises')
+  const { join } = await import('node:path')
+  const root = new URL('..', import.meta.url).pathname
+  const walk = async (p) => ((await stat(p)).isDirectory() ? (await Promise.all((await readdir(p)).map((n) => walk(join(p, n))))).flat() : [p])
+  const files = (await Promise.all(['lib', 'scenes', 'bin', 'python', 'sdk', 'docs/声音引擎接口.md', 'README.md', 'NOTICE', 'package.json'].map((p) => walk(join(root, p))))).flat()
+  const banned = /any-?audio|dsh-her|听懂|tingdong|dsh-go\b|dsh-audiobook/i
+  const allowed = (line) => /join\(.*['"]\.?dsh-(her|tingdong|audiobook)/.test(line) || /releases\/download\/ming-model/.test(line)
+  const hits = []
+  for (const f of files) {
+    const text = await readFile(f, 'utf8').catch(() => '')
+    text.split('\n').forEach((line, i) => { if (banned.test(line) && !allowed(line)) hits.push(`${f.slice(root.length)}:${i + 1}`) })
+  }
+  assert.deepEqual(hits, [])
+})

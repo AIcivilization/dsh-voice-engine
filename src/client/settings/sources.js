@@ -230,7 +230,7 @@ export function CredentialsCard({ provider, setup, open, onToggle, onStatus }) {
       setBusy('')
     }
   }
-  const filled = fields.every((f) => String(form[f.key] ?? '').trim())
+  const filled = provider.setup?.optional ? fields.some((f) => String(form[f.key] ?? '').trim()) : fields.every((f) => String(form[f.key] ?? '').trim())
   const save = () => run('save', async () => {
     const r = await api('saveCredentials', { provider: provider.id, ...form }, 60000)
     setForm(empty())
@@ -258,7 +258,7 @@ export function CredentialsCard({ provider, setup, open, onToggle, onStatus }) {
     h('div', { style: { fontSize: 12, color: T.secondary, marginBottom: 3 } }, f.label),
     h('input', { type: f.secret ? 'password' : 'text', autoComplete: 'off', spellCheck: false, value: form[f.key] ?? '', onChange: (e) => setForm({ ...form, [f.key]: e.target.value }), style: S.input }))
   return h('div', { 'data-voice-card': `creds-${provider.id}`, style: S.card },
-    h(CardHead, { title: L(`${provider.name}凭据`, `${pname(provider)} credentials`), open, onToggle, summary: setup?.summary ?? '', summaryColor: configured ? T.ok : T.secondary }),
+    h(CardHead, { title: L(`${provider.name}：登录和 API Key`, `${pname(provider)}: sign-in and API key`), open, onToggle, summary: `${provider.on ? '' : L('没勾选 · ', 'not ticked · ')}${setup?.summary ?? ''}`, summaryColor: configured ? T.ok : T.secondary }),
     open ? h('div', { style: { marginTop: 10 } },
       h('div', { style: { ...S.muted, marginBottom: 10 } },
         configured ? setup.detail : setup?.help,
@@ -275,5 +275,65 @@ export function CredentialsCard({ provider, setup, open, onToggle, onStatus }) {
       h(DoctorResult, { report })) : null,
     // 提示和报错收起时也要看得到
     notice ? h('div', { style: { ...S.muted, color: T.ok, marginTop: 8 } }, notice) : null,
+    error ? h('div', { style: { ...S.muted, color: T.danger, marginTop: 8 } }, error) : null)
+}
+
+/** 本机来源的安装卡片（Ming、Edge）：装没装、下载安装（带进度、能取消）、删掉本插件装的 */
+export function InstallCard({ provider, open, onToggle, onStatus }) {
+  const [data, setData] = useState(null)
+  const [busy, setBusy] = useState('')
+  const [error, setError] = useState('')
+  const load = () => api('installInfo', { provider: provider.id }).then((r) => { setData(r); return r }).catch((e) => { setError(e.message); return null })
+  useEffect(() => { load() }, [provider.id])
+  const installing = data?.info?.installing
+  // 正在装：每秒看一次进度，装完刷新设置页
+  useEffect(() => {
+    if (!installing) return undefined
+    const t = setInterval(async () => {
+      const r = await load()
+      if (r && !r.info.installing) { clearInterval(t); onStatus() }
+    }, 1000)
+    return () => clearInterval(t)
+  }, [Boolean(installing)])
+  const run = async (name, fn) => {
+    setBusy(name)
+    setError('')
+    try {
+      await fn()
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setBusy('')
+    }
+  }
+  const install = () => run('install', async () => {
+    const r = await api('install', { provider: provider.id }, 600000)
+    await load()
+    if (r.status?.ready) onStatus()
+  })
+  const cancel = () => run('cancel', async () => setData(await api('installCancel', { provider: provider.id })))
+  const remove = () => run('remove', async () => { setData(await api('uninstall', { provider: provider.id }, 120000)); onStatus() })
+  const info = data?.info ?? {}
+  const pct = installing?.total ? Math.floor((installing.done / installing.total) * 100) : null
+  const gb = (n) => `${(n / 1e9).toFixed(2)} GB`
+  const summary = !data ? '' : installing ? L(`安装中：${installing.step}${pct !== null ? ` ${pct}%` : ''}`, `Installing: ${pct ?? ''}%`) : data.ready ? L('已装好，能用', 'Installed') : info.supported === false ? info.unsupported : L('还没装', 'Not installed')
+  return h('div', { 'data-voice-card': `install-${provider.id}`, style: S.card },
+    h(CardHead, { title: L(`${provider.name}：安装`, `${pname(provider)}: install`), open, onToggle, summary: `${provider.on ? '' : L('没勾选 · ', 'not ticked · ')}${summary}`, summaryColor: data?.ready ? T.ok : T.secondary }),
+    open && data ? h('div', { style: { marginTop: 10 } },
+      info.about ? h('div', { style: { ...S.muted, marginBottom: 8 } }, info.about) : null,
+      info.supported === false ? h('div', { style: { ...S.muted, color: T.danger } }, info.unsupported)
+        : installing ? h('div', null,
+          h('div', { style: { fontSize: 12.5, marginBottom: 6 } }, installing.step, pct !== null ? `：${gb(installing.done)} / ${gb(installing.total)}` : ''),
+          h('div', { style: { height: 6, borderRadius: 3, background: T.layer, overflow: 'hidden', marginBottom: 8 } },
+            h('div', { style: { height: '100%', width: `${pct ?? 5}%`, background: T.accent, transition: 'width 0.5s' } })),
+          h('button', { type: 'button', onClick: cancel, disabled: Boolean(busy), style: S.button }, L('取消', 'Cancel')),
+          h('div', { style: { ...S.muted, marginTop: 6 } }, L('可以关掉这一页，装好会自动能用。取消后再点安装，已经下好的不用重下。', 'You can leave this page. If you cancel, finished downloads are kept.')))
+          : data.ready ? h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
+            h('span', { style: { color: T.ok, fontSize: 12.5 } }, info.own ? L(`已装好：${info.where}`, `Installed at ${info.where}`) : L('这台电脑上已经装好了，直接能用', 'Already installed on this computer')),
+            info.own && typeof info.installed === 'boolean' && provider.id === 'ming' ? h('button', { type: 'button', onClick: remove, disabled: Boolean(busy), style: S.button, title: L('删掉本插件下载的程序和模型，释放约 2 GB', 'Remove the downloaded program and model (about 2 GB)') }, busy === 'remove' ? L('删除中…', 'Removing…') : L('删掉（释放空间）', 'Remove')) : null)
+            : h('div', null,
+              h('button', { type: 'button', 'data-install': provider.id, onClick: install, disabled: Boolean(busy), style: { ...S.primary, height: 32, padding: '0 16px' } }, busy === 'install' ? L('开始…', 'Starting…') : provider.id === 'ming' ? L(`下载安装（约 ${gb((info.sizeBytes ?? 0) + 450e6)}）`, 'Download and install') : L('安装', 'Install')),
+              data.reason ? h('div', { style: { ...S.muted, marginTop: 6 } }, data.reason) : null),
+      info.error ? h('div', { style: { ...S.muted, color: T.danger, marginTop: 8 } }, info.error) : null) : null,
     error ? h('div', { style: { ...S.muted, color: T.danger, marginTop: 8 } }, error) : null)
 }

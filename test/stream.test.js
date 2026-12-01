@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { updateSettings } from '../lib/config.js'
 import { _resetInstanceGuard, apply } from '../lib/index.js'
-import { createHerVoice } from '../lib/engine/her.js'
+import { createRealtimeVoice } from '../lib/engine/realtime.js'
 import { startEngineServer } from '../lib/engine/server.js'
 import { createVoiceService } from '../lib/engine/service.js'
 import { createSpeechStream, createSplitter, speakable, speakStream } from '../lib/stream.js'
@@ -163,7 +163,7 @@ test('本机接口：开会话、分几次送文字、SSE 收音频；打断；�
 
 test('接到 dsh-her：登记成她的外接声音，列出开放的音色，按她的约定返回音频和时长', async () => {
   const { deps, env } = await setup()
-  const her = createHerVoice(createVoiceService(deps))
+  const her = createRealtimeVoice(createVoiceService(deps))
   assert.equal(her.id, 'voice-engine')
   assert.ok(her.voices.some((v) => v.id === 'ming:灵小雅' && /Ming/.test(v.name)))
   assert.ok(!her.voices.some((v) => v.id.startsWith('xfyun:')), '讯飞没开放，不列')
