@@ -458,18 +458,18 @@ test('来源注册：三家各有方向和能力；加一家不用改别处，�
     capabilities: { clone: true },
     setup: { type: 'external' },
     status: () => ({ ready: true }),
-    voices: () => [{ id: 'me', name: '我的声音', gender: 'male', lang: 'zh' }],
-    findVoice: (text) => (text === 'me' || text === '我的声音' ? { id: 'me', name: '我的声音', raw: { id: 'me', name: '我的声音', gender: 'male', lang: 'zh' } } : null),
+    voices: () => [{ id: 'me', name: '克隆声音', gender: 'male', lang: 'zh' }],
+    findVoice: (text) => (text === 'me' || text === '克隆声音' ? { id: 'me', name: '克隆声音', raw: { id: 'me', name: '克隆声音', gender: 'male', lang: 'zh' } } : null),
     synthesize: async ({ text, voice }) => { calls.push({ text, voice }); return { pcm: Buffer.alloc(32000), sampleRate: 16000 } },
   })
   try {
-    assert.equal(parseVoice('我的声音').provider, 'clone')
+    assert.equal(parseVoice('克隆声音').provider, 'clone')
     assert.equal(parseVoice('clone:me').id, 'me')
     assert.throws(() => parseVoice('clone:nobody'), /没有这个音色/)
     assert.equal(listAllVoices({ engine: 'clone' }).voices[0].id, 'clone:me')
     const summary = registry.providerSummaries(env).find((p) => p.id === 'clone')
     assert.deepEqual([summary.on, summary.open, summary.capabilities.clone, summary.share], [true, true, true, null])
-    const r = await synthesizeAny({ voice: '我的声音', text: '你好', format: 'wav' }, deps)
+    const r = await synthesizeAny({ voice: '克隆声音', text: '你好', format: 'wav' }, deps)
     assert.deepEqual([r.engine, r.voice, r.charged], ['clone', 'clone:me', 0])
     assert.deepEqual(calls, [{ text: '你好', voice: 'me' }])
     assert.ok(r.warnings.some((w) => /克隆 没有读音反馈/.test(w)))

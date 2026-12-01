@@ -1,4 +1,4 @@
-// test/clone.test.js — 我的声音：录音检查、同意、存放，用本机 Ming（假的）克隆合成，AI 工具要用户本人同意
+// test/clone.test.js — 克隆声音：录音检查、同意、存放，用本机 Ming（假的）克隆合成，AI 工具要用户本人同意
 
 import assert from 'node:assert/strict'
 import { readFile, stat } from 'node:fs/promises'
@@ -68,7 +68,7 @@ test('克隆合成：Ming 拿录音当参考；名字、编号都认；删掉后
   const code = `ming:clone-${profile.id}`
   assert.deepEqual(cloneCodes(profile.id), [code])
   assert.equal(parseVoice('张老师').id, `clone-${profile.id}`)
-  assert.ok(listAllVoices({ engine: 'ming' }).voices.some((v) => v.id === code && v.style === '我的声音'))
+  assert.ok(listAllVoices({ engine: 'ming' }).voices.some((v) => v.id === code && v.style === '克隆声音'))
   const r = await synthesizeAny({ voice: '张老师', text: '新的一句话', format: 'wav' }, deps)
   assert.deepEqual([r.engine, r.voice, r.charged], ['ming', code, 0])
   assert.ok(r.warnings.some((w) => /AI 合成/.test(w)))
@@ -128,7 +128,7 @@ test('设置页接口：经过 HTTP 处理新建、删除、回放原录音（�
   assert.ok(!/dsh-her|tingdong/.test(info.info.where), '别处装的不显示路径')
 })
 
-test('录音清理：去低频、剪首尾静音、压峰值；老的「我的声音」第一次用时清理，原录音留着', async () => {
+test('录音清理：去低频、剪首尾静音、压峰值；老的「克隆声音」第一次用时清理，原录音留着', async () => {
   const { cleanWav, ensureCleanRef, getProfile } = await import('../lib/clone.js')
   const { getState, saveState } = await import('../lib/config.js')
   const { readFile, writeFile } = await import('node:fs/promises')

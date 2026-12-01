@@ -1,10 +1,10 @@
-// 我的声音：录音、上传、同意、云端训练
+// 克隆声音：录音、上传、同意、云端训练
 import { API, L, S, T, api, h, pname, sourceListeners, useEffect, useRef, useState } from '../core.js'
 import { play, player, usePlayer } from '../player.js'
 import { CardHead } from './common.js'
 import { VoiceRow } from '../voice-row.js'
 
-// —— 我的声音：录一段或传一个录音文件，勾选同意，存成能克隆的声音 ——
+// —— 克隆声音：录一段或传一个录音文件，勾选同意，存成能克隆的声音 ——
 
 /** 浏览器能解码的任何录音 → 16 kHz 单声道 16 位 wav。在浏览器里转，不用 ffmpeg */
 export async function toWav16k(blob) {
@@ -74,7 +74,7 @@ export function useRecorder(maxMs, onDone) {
 }
 
 /**
- * 一个「我的声音」在一家云端来源（火山引擎）的训练：选后付费或预付费 → 训练 → 听免费样音 → 用户亲手确认使用。
+ * 一个「克隆声音」在一家云端来源（火山引擎）的训练：选后付费或预付费 → 训练 → 听免费样音 → 用户亲手确认使用。
  * 后付费的第一次正式合成会收槽位费，所以确认之前插件拒绝用它合成。
  */
 export function CloudClone({ profile, provider, onInfo, onError }) {
@@ -213,7 +213,7 @@ export function MyVoicesCard({ open, onToggle }) {
   const summary = !info ? '' : profiles.length ? L(`${profiles.length} 个`, `${profiles.length}`) : can ? L('录十几秒，就能用自己的声音', 'Record a few seconds to use your own voice') : L('现在没有能克隆的来源', 'No source can clone right now')
 
   return h('div', { 'data-voice-card': 'clone', style: S.card },
-    h(CardHead, { title: L('我的声音', 'My voices'), open, onToggle, summary }),
+    h(CardHead, { title: L('克隆声音', 'Cloned voices'), open, onToggle, summary }),
     open && info ? h('div', { style: { marginTop: 10 } },
       !can ? h('div', { style: { ...S.muted, marginBottom: 8 } }, L('克隆要一个能克隆的来源：本机 Ming（Apple 芯片的 Mac，免费）或火山引擎（收费），在「声音引擎接入口」里勾选。', 'Cloning needs a source that can clone: local Ming (Apple silicon Mac, free) or Volcengine (paid), ticked under Voice sources.')) : null,
       profiles.map((p) => h('div', { key: p.id, 'data-voice-profile': p.id },
@@ -230,7 +230,7 @@ export function MyVoicesCard({ open, onToggle }) {
       can ? h('div', { style: { borderTop: profiles.length ? `0.5px solid ${T.border}` : 'none', marginTop: profiles.length ? 10 : 0, paddingTop: profiles.length ? 10 : 0 } },
         h('div', { style: { ...S.title, marginBottom: 6 } }, L('新建', 'New voice')),
         h('div', { style: { display: 'flex', gap: 6, marginBottom: 8 } },
-          h('input', { value: draft.name, maxLength: 20, onChange: (e) => setDraft({ ...draft, name: e.target.value }), placeholder: L('起个名字，比如「我的声音」', 'Name, e.g. "My voice"'), style: { ...S.input, flex: 1 } }),
+          h('input', { value: draft.name, maxLength: 20, onChange: (e) => setDraft({ ...draft, name: e.target.value }), placeholder: L('起个名字，比如「克隆声音」', 'Name, e.g. "Cloned voice"'), style: { ...S.input, flex: 1 } }),
           h('select', { 'aria-label': L('声线', 'Voice type'), value: draft.gender, onChange: (e) => setDraft({ ...draft, gender: e.target.value }), style: { ...S.input, width: 'auto' } },
             h('option', { value: 'unknown' }, L('声线', 'Type')),
             h('option', { value: 'female' }, L('女声', 'Female')),

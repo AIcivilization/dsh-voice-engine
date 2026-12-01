@@ -72,7 +72,7 @@ export function OutletCard({ open, onToggle }) {
 
   return h('div', { 'data-voice-card': 'outlet', style: S.card },
     h(CardHead, { title: L('声音引擎出口', 'Voice outlet'), open, onToggle, summary, summaryColor: connected.length ? T.ok : T.secondary }),
-    h('div', { style: { ...S.muted, marginTop: 8 } }, L('给所有需要声音的软件用：DSH 里的插件自动能用；别的软件填上地址和令牌就能接上，用的是你在「接入口」勾选的声音，包括「我的声音」。', 'For any software that needs a voice: DSH plugins use it automatically; other software connects with the address and token. It uses the sources ticked under Voice sources, including My voices.')),
+    h('div', { style: { ...S.muted, marginTop: 8 } }, L('给所有需要声音的软件用：DSH 里的插件自动能用；别的软件填上地址和令牌就能接上，用的是你在「接入口」勾选的声音，包括「克隆声音」。', 'For any software that needs a voice: DSH plugins use it automatically; other software connects with the address and token. It uses the sources ticked under Voice sources, including Cloned voices.')),
     error ? h('div', { style: { ...S.muted, color: T.danger, marginTop: 6 } }, error) : null,
     open && info ? h('div', { style: { borderTop: `0.5px solid ${T.border}`, marginTop: 10, paddingTop: 10 } },
       h('label', { style: { display: 'flex', gap: 8, alignItems: 'flex-start', marginBottom: 8, cursor: 'pointer' } },

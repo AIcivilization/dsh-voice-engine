@@ -1,7 +1,7 @@
 {
   "name": "dsh-voice-engine",
-  "version": "0.9.0",
-  "description": "声音引擎：朗读、配音字幕、有声书、分角色对白、用自己的声音合成、实时发音、转写。讯飞、Edge、本机 Ming、小米 MiMo、DeepSeek 语音、硅基流动等免费和收费的声音都能接，也给别的插件和软件用。· Voice engine for DeepSeek Harness: read aloud, dubbing with subtitles, audiobooks, your own cloned voice, real-time speech and transcription, from free and paid voice sources, shared with other plugins and apps.",
+  "version": "0.9.1",
+  "description": "AI 驱动的声音工作台：说要什么，AI 交改动单，你试听、挑方案、拍板。配音、按角色配音的有声书、按字幕时间重新配音、加背景音乐和音效、克隆声音、转写、实时发音；讯飞、Edge、本机 Ming、小米 MiMo、DeepSeek 等免费和收费的声音任选，也给别的软件用。 · AI-driven voice studio: say what you want, the AI proposes changes, you listen, pick and approve. Dubbing, audiobooks with a voice per character, re-voicing on subtitle timing, background music and sound effects, cloned voices, transcription and real-time speech, from free and paid voice sources, shared with other apps.",
   "keywords": [
     "dsh-plugin",
     "dsh-plugins",
@@ -27,7 +27,10 @@
     "voice-clone",
     "audiobook",
     "realtime",
-    "openai-compatible"
+    "openai-compatible",
+    "voice-studio",
+    "subtitle",
+    "dubbing"
   ],
   "license": "MIT",
   "type": "module",
@@ -69,8 +72,8 @@
     "catalog": {
       "category": "provider",
       "summary": {
-        "en": "Voice engine: read aloud, dubbing with subtitles, audiobooks, your own cloned voice, real-time speech and transcription, from free and paid voice sources, shared with other apps.",
-        "zh": "声音引擎：朗读、配音字幕、有声书、分角色对白、克隆自己的声音、实时发音、转写；讯飞、Edge、本机 Ming、小米 MiMo、DeepSeek 等免费和收费的声音任选，也给别的软件用。"
+        "en": "AI-driven voice studio: say what you want, the AI proposes changes, you listen, pick and approve. Dubbing, audiobooks with a voice per character, re-voicing on subtitle timing, background music and sound effects, cloned voices, transcription and real-time speech, from free and paid voice sources, shared with other apps.",
+        "zh": "AI 驱动的声音工作台：说要什么，AI 交改动单，你试听、挑方案、拍板。配音、按角色配音的有声书、按字幕时间重新配音、加背景音乐和音效、克隆声音、转写、实时发音；讯飞、Edge、本机 Ming、小米 MiMo、DeepSeek 等免费和收费的声音任选，也给别的软件用。"
       }
     }
   },

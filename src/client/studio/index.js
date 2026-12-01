@@ -30,7 +30,7 @@ export function StudioView(props) {
         h('div', { style: { fontSize: 15, fontWeight: 700 } }, L('声音工作台', 'Voice Studio')),
         h('span', { style: { fontSize: 12, color: T.tertiary } }, L('你说要什么，AI 来做；你听、你挑、你拍板', 'You say it, the AI makes it; you listen and decide')),
         h('div', { style: { flex: 1 } }),
-        h('button', { type: 'button', 'data-studio-voices': '', onClick: () => setVoices(!voices), style: { ...S.button, ...(voices ? { borderColor: T.accent, color: T.accent } : {}) } }, L('我的声音', 'My voices'))) : null,
+        h('button', { type: 'button', 'data-studio-voices': '', onClick: () => setVoices(!voices), style: { ...S.button, ...(voices ? { borderColor: T.accent, color: T.accent } : {}) } }, L('克隆声音', 'Cloned voices'))) : null,
       !open && voices ? h('div', { style: { maxWidth: 820, margin: '10px auto' } }, h(MyVoicesCard, { open: true, onToggle: () => setVoices(false) })) : null,
       page))
 }
