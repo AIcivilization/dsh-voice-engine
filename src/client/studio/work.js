@@ -31,16 +31,15 @@ export function WorkPage(props) {
   usePlayer()
   const { id, onBack } = props
   const [data, setData] = useState(null)
-  const [chapter, setChapter] = useState('')
+  // 切回工作台时接着上次：同一章、同样选中的句子
+  const [chapter, setChapter] = useState(props.initialChapter ?? '')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [selected, setSelected] = useState([])
+  const [selected, setSelected] = useState(Array.isArray(props.initialSelected) ? props.initialSelected : [])
   const [anchor, setAnchor] = useState(null)
   const [filter, setFilter] = useState({ role: '', text: '', stale: false })
-  const [waiting, setWaiting] = useState(false) // 指令交给 AI 后，等它交改动单
   const [busy, setBusy] = useState('')
   const [confirm, setConfirm] = useState(null)
-  const [instruction, setInstruction] = useState('')
   const [check, setCheck] = useState(null) // 体检结果
   const [checking, setChecking] = useState(false)
   const [showTimeline, setShowTimeline] = useState(null) // null：有素材轨或按字幕时间时自动打开
@@ -83,7 +82,6 @@ export function WorkPage(props) {
           const before = data?.proposals?.length ?? 0
           const next = await load()
           if (next && next.proposals.length > before) {
-            setWaiting(false)
             setNotice(L('AI 交来一份改动单，在右边试听后决定收不收', 'The AI handed in a change sheet; listen on the right and decide'))
           }
         }
@@ -108,6 +106,17 @@ export function WorkPage(props) {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   })
+  // 告诉服务端用户在看什么：用户在 DSH 输入框里说「这几句」，AI 用 voice_studio focus 就知道是哪些
+  const sessionId = props.sessionId ? String(props.sessionId) : ''
+  const focusKey = data ? `${data.work.id}|${script?.chapter ?? ''}|${selected.join(',')}` : ''
+  useEffect(() => {
+    if (!sessionId || !data) return undefined
+    const t = setTimeout(() => {
+      api('studioFocus', { sessionId, work: data.work.id, title: data.work.title, kind: data.work.kind, chapter: data.work.kind === 'book' ? script?.chapter : null, selected, lines: (script?.lines ?? []).filter((l) => selected.includes(l.id)).slice(0, 12).map((l) => ({ id: l.id, role: l.role, text: l.text })) }).catch(() => {})
+    }, 250)
+    return () => clearTimeout(t)
+  }, [sessionId, focusKey])
+  // 切到别的页签时这个页面会卸掉，但用户还在看这件作品：不清。点「← 全部作品」才清（StudioView.back）
   if (error && !data) return h('div', null, h('button', { type: 'button', onClick: onBack, style: small() }, L('← 全部作品', '← All work')), h(Message, { error }))
   if (!data) return h('div', { style: S.muted }, L('打开作品…', 'Opening…'))
 
@@ -192,23 +201,17 @@ export function WorkPage(props) {
     return undefined
   }
 
-  // —— 说：交给 AI ——
-  const send = async (text = instruction, only = null) => {
+  // —— 说：放进 DSH 输入框，用户按发送 ——
+  const send = async (text, only = null) => {
     if (!text.trim()) return
     const picked = only ? only : selected.length ? lines.filter((l) => sel.has(l.id)) : []
     const msg = [
-      L(`【声音工作台】作品《${work.title}》（作品编号 ${work.id}${work.kind === 'book' ? `，当前在 ${script.chapter} ${script.title}` : ''}）`, `[Voice Studio] Work "${work.title}" (work id ${work.id}${work.kind === 'book' ? `, chapter ${script.chapter}` : ''})`),
-      picked.length ? L(`选中 ${picked.length} 句：${picked.slice(0, 120).map((l) => l.id).join('、')}${picked.length <= 6 ? `\n${picked.map((l) => `${l.id} 〈${l.role}〉${l.text}`).join('\n')}` : ''}`, `Selected ${picked.length} lines: ${picked.slice(0, 120).map((l) => l.id).join(', ')}`) : L('没选句子：指的是整部作品', 'Nothing selected: the whole work'),
+      L(`【声音工作台】《${work.title}》（编号 ${work.id}${work.kind === 'book' ? `，${script.chapter} ${script.title}` : ''}）`, `[Voice Studio] "${work.title}" (id ${work.id}${work.kind === 'book' ? `, ${script.chapter}` : ''})`),
+      picked.length ? L(`句子：${picked.slice(0, 120).map((l) => l.id).join('、')}${picked.length <= 6 ? `\n${picked.map((l) => `${l.id} 〈${l.role}〉${l.text}`).join('\n')}` : ''}`, `Lines: ${picked.slice(0, 120).map((l) => l.id).join(', ')}`) : null,
       `${L('要求：', 'Request: ')}${text.trim()}`,
-      L('用 voice_studio 交改动单，我在工作台里试听后决定。', 'Use voice_studio to propose a change sheet; I will review it in the studio.'),
-    ].join('\n')
+    ].filter(Boolean).join('\n')
     const r = await ask(msg)
     setNotice(ASK_NOTE[r]())
-    if (r === 'sent') {
-      setWaiting(true)
-      if (!only) setInstruction('')
-      setTimeout(() => setWaiting(false), 180000)
-    }
   }
 
   const pending = plan.pending
@@ -275,15 +278,14 @@ export function WorkPage(props) {
   const selChip = selected.length
     ? h('span', { style: { fontSize: 12, padding: '2px 8px', borderRadius: 10, background: 'rgba(59,130,246,0.14)', color: T.accent } }, L(`已选 ${selected.length} 句`, `${selected.length} selected`))
     : h('span', { style: { fontSize: 12, color: T.tertiary } }, L('没选句子：指整部作品。点句子选，Shift 连选，⌘ 多选', 'Nothing selected: the whole work. Click, Shift or ⌘ to select'))
-  const askBox = h('div', { 'data-work-ask': '', style: { border: `0.5px solid ${waiting ? T.accent : T.field}`, borderRadius: 12, padding: 10 } },
+  // 跟 AI 说话用下面 DSH 的输入框：这里只显示选了什么，给几个常用说法（点了放进输入框）
+  const askBox = h('div', { 'data-work-ask': '', style: { border: `0.5px solid ${T.field}`, borderRadius: 12, padding: 10 } },
     h('div', { style: { marginBottom: 6 } }, selChip),
-    h('textarea', { 'data-work-instruction': '', value: instruction, rows: 3, onChange: (e) => setInstruction(e.target.value), onKeyDown: (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) send() },
-      placeholder: selected.length ? L('对选中的句子说要怎么改……', 'Say what to change in the selected lines…') : L('说要怎么改：把全部阿明换成低一点的男声；旁白慢一点；按角色再分得清楚些……', 'Say what to change: all of Ming in a lower voice; slower narration…'),
-      style: { ...S.input, height: 'auto', padding: '8px 10px', fontSize: 13.5, lineHeight: 1.6, resize: 'vertical', border: 'none', background: T.layer } }),
-    h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, marginTop: 8 } },
-      h('button', { type: 'button', 'data-work-send': '', onClick: () => send(), disabled: !instruction.trim(), style: { ...S.primary, ...(!instruction.trim() ? { opacity: 0.45 } : {}) } }, L('交给 AI', 'Ask the AI')),
-      waiting ? h('span', { style: { fontSize: 12, color: T.accent } }, L('AI 在改，改好会出现在下面…', 'The AI is working…')) : h('span', { style: { fontSize: 11.5, color: T.tertiary } }, L('⌘↩ 发送', '⌘↩ to send'))),
-    !instruction ? h('div', { style: { display: 'flex', gap: 5, flexWrap: 'wrap', marginTop: 8 } }, SUGGEST(selected.length).map((s) => h('button', { key: s, type: 'button', onClick: () => setInstruction(s), style: { ...small(), height: 'auto', padding: '3px 8px', borderRadius: 12, whiteSpace: 'normal', textAlign: 'left', color: T.secondary } }, s))) : null,
+    h('div', { style: { fontSize: 12.5, color: T.secondary, lineHeight: 1.6 } },
+      selected.length
+        ? L('在下面的输入框里说这几句要怎么改，AI 知道你选的是哪些。', 'Say what to change in the chat box below; the AI knows which lines you picked.')
+        : L('在下面的输入框里说要怎么改，比如「把全部阿明换成低一点的男声」。AI 知道你正在看这件作品。', 'Say what to change in the chat box below. The AI knows which work you are looking at.')),
+    h('div', { style: { display: 'flex', gap: 5, flexWrap: 'wrap', marginTop: 8 } }, SUGGEST(selected.length).map((t) => h('button', { key: t, type: 'button', 'data-work-suggest': '', onClick: () => send(t), style: { ...small(), height: 'auto', padding: '3px 8px', borderRadius: 12, whiteSpace: 'normal', textAlign: 'left', color: T.secondary } }, t))),
     selected.length ? h(QuickEdit, { lines: lines.filter((l) => sel.has(l.id)), roles, busy, timed: script.timed, onApply: apply }) : null)
 
   return h('div', { 'data-studio-work': work.kind },
@@ -488,7 +490,7 @@ function IssuesPanel({ check, checking, onRecheck, onSelect, onSend, onExport })
       h('div', { style: { display: 'flex', gap: 5, marginTop: 5 } },
         i.lines?.length ? h('button', { type: 'button', onClick: () => onSelect(i.lines), style: { ...small(), height: 22 } }, L('选中这些句子', 'Select lines')) : null,
         i.action === 'export' ? h('button', { type: 'button', onClick: onExport, style: { ...small(), height: 22 } }, L('导出', 'Export')) : null,
-        i.ask ? h('button', { type: 'button', onClick: () => onSend(i), style: { ...small(), height: 22, color: T.accent, borderColor: T.accent } }, L('交给 AI 修', 'Ask the AI to fix')) : null))),
+        i.ask ? h('button', { type: 'button', onClick: () => onSend(i), style: { ...small(), height: 22, color: T.accent, borderColor: T.accent } }, L('让 AI 修', 'Ask the AI to fix')) : null))),
     h('div', { style: { fontSize: 11, color: T.tertiary, marginTop: 4 } }, L('查读音、快慢（漏读多读）、音量、太长的句子、角色撞声音。不花钱。', 'Checks readings, pace, loudness, long lines and shared voices. Free.')))
 }
 
@@ -520,7 +522,7 @@ function MarksPanel({ id, marks, lines, clip, onChange, onSend, onError }) {
     h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 } },
       h('div', { style: { ...S.title, marginBottom: 0, color: '#d9822b' } }, L(`⚑ 这里不好（${marks.length}）`, `⚑ Marked (${marks.length})`)),
       h('div', { style: { flex: 1 } }),
-      h('button', { type: 'button', 'data-marks-send': '', onClick: sendAll, style: { ...S.primary, height: 24 } }, L('交给 AI 处理', 'Ask the AI'))),
+      h('button', { type: 'button', 'data-marks-send': '', onClick: sendAll, style: { ...S.primary, height: 24 } }, L('让 AI 处理', 'Ask the AI'))),
     marks.map((m) => {
       const line = byId.get(m.line)
       return h('div', { key: m.id, 'data-mark': m.line, style: { padding: '5px 0', borderTop: `0.5px solid ${T.border}` } },

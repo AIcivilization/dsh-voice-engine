@@ -9,6 +9,7 @@ import { accept, addMark, applyNow, checkWork, findLines, propose, scriptOf, stu
 import { loudnessDb, runChecks } from '../lib/checks.js'
 import { wavFromPcm } from '../lib/speak.js'
 import { buildToolDefinitions } from '../lib/tools.js'
+import { focusContext } from '../lib/activity.js'
 import { fakeSynth, makeEnv } from './helpers.js'
 
 const SCRIPT = '旁白：那天傍晚，雨刚停。\n小雨：你也来了？\n阿明：嗯，我等你很久了。\n阿明：我们走吧。\n旁白：两个人都笑了。'
@@ -143,6 +144,69 @@ test('AI 工具：read 给摘要，propose 只交改动单不改东西，undo �
   const undone = await tool.execute({ action: 'undo', work: id }, exec)
   assert.equal(undone.ok, true)
   assert.match(tool.output.render({}, undone)[0].text, /已撤销/)
+})
+
+test('工作台和对话接上：用户在看的作品和选中的句子 AI 用 focus 拿到；不给 work 就用它；进度按对话记下给状态条', async () => {
+  const ctx = await setup()
+  const id = await project(ctx)
+  const defs = await buildToolDefinitions({ get: () => ({ request: async () => 'allowed-once' }) }, ctx.deps)
+  const tool = defs.find((d) => d.name === 'voice_studio')
+  const exec = { agent: { session: { id: 'sess-1', header: { cwd: ctx.cwd } } } }
+
+  // 还没打开作品
+  const none = await tool.execute({ action: 'focus' }, exec)
+  assert.match(tool.output.render({}, none)[0].text, /没在声音工作台里打开作品/)
+  assert.equal((await tool.execute({ action: 'read' }, exec)).ok, false)
+
+  // 工作台报告：在看这件、选了 s3 s4
+  await ctx.actions.studioFocus({ sessionId: 'sess-1', work: id, title: '剧', kind: 'project', selected: ['s3', 's4'] })
+  const focus = await tool.execute({ action: 'focus' }, exec)
+  const text = tool.output.render({}, focus)[0].text
+  assert.match(text, /正在看《剧》/)
+  assert.match(text, /选中了 2 句/)
+  assert.match(text, /s3 〈阿明〉.*嗯，我等你很久了/)
+  // 别的对话看不到
+  const other = await tool.execute({ action: 'focus' }, { agent: { session: { id: 'sess-2' } } })
+  assert.equal(other.focusEmpty, true)
+
+  // 不给 work：用正在看的；状态条先看到「交了改动单」
+  const proposed = await tool.execute({ action: 'propose', title: '阿明慢一点', ops: [{ op: 'speedLine', select: { ids: ['s3'] }, ratio: 0.9 }] }, exec)
+  assert.equal(proposed.ok, true, JSON.stringify(proposed))
+  let r = await ctx.actions.studioActivity({ sessionId: 'sess-1' })
+  assert.equal(r.activity.state, 'proposed')
+  assert.equal(r.activity.work, id)
+  assert.equal(r.activity.proposal, proposed.proposal.id)
+  assert.match(r.activity.text, /阿明慢一点/)
+  assert.deepEqual(r.focus.selected, ['s3', 's4'])
+
+  // 只是看一看，不盖掉「交了改动单」
+  await tool.execute({ action: 'read' }, exec)
+  assert.equal((await ctx.actions.studioActivity({ sessionId: 'sess-1' })).activity.state, 'proposed')
+
+  await tool.execute({ action: 'accept', proposal: proposed.proposal.id }, exec)
+  r = await ctx.actions.studioActivity({ sessionId: 'sess-1' })
+  assert.equal(r.activity.state, 'done')
+  assert.match(r.activity.text, /改好了/)
+
+  // 出错也记下
+  await tool.execute({ action: 'propose', ops: [] }, exec)
+  assert.equal((await ctx.actions.studioActivity({ sessionId: 'sess-1' })).activity.state, 'error')
+
+  // 每轮附给 AI 的现场：带选中句子的原文；别的对话什么都不附
+  await ctx.actions.studioFocus({ sessionId: 'sess-1', work: id, title: '剧', kind: 'project', selected: ['s3'], lines: [{ id: 's3', role: '阿明', text: '嗯，我等你很久了。' }] })
+  const note = focusContext('sess-1')
+  assert.match(note, /打开了作品《剧》/)
+  assert.match(note, /选中了 1 句：s3/)
+  assert.match(note, /s3 〈阿明〉嗯，我等你很久了。/)
+  assert.equal(focusContext('sess-2'), '')
+
+  // 关掉、离开作品
+  await ctx.actions.studioActivityClear({ sessionId: 'sess-1' })
+  await ctx.actions.studioFocus({ sessionId: 'sess-1' })
+  r = await ctx.actions.studioActivity({ sessionId: 'sess-1' })
+  assert.equal(r.activity, null)
+  assert.equal(r.focus, null)
+  assert.equal(focusContext('sess-1'), '')
 })
 
 // —— 体检和「这里不好」 ——

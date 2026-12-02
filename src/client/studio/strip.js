@@ -1,0 +1,62 @@
+// 输入框正上方的一条：AI 在声音工作台里干什么、交了什么。切到哪个页签都看得到。
+// 进度来自 AI 调 voice_studio 时服务端记下的（lib/activity.js），不读聊天记录。
+import { L, T, api, h, useEffect, useState } from '../core.js'
+import { openChatTab, openWorkInStudio } from './open.js'
+
+const FAST_MS = 1200 // AI 正在干活时
+const SLOW_MS = 3000
+
+const dot = (color, pulse) => h('span', { style: { width: 7, height: 7, borderRadius: 4, background: color, flexShrink: 0, ...(pulse ? { animation: 'dshVoicePulse 1.1s ease-in-out infinite' } : {}) } })
+const link = (label, onClick, attrs = {}) => h('button', { type: 'button', onClick, ...attrs, style: { border: 'none', background: 'transparent', color: T.accent, fontSize: 12, padding: '0 2px', cursor: 'pointer', flexShrink: 0 } }, label)
+
+export function StudioStrip(props) {
+  const sessionId = String(props?.sessionId ?? props?.session?.sessionId ?? '')
+  const [state, setState] = useState({ focus: null, activity: null })
+  const [hidden, setHidden] = useState('') // 用户关掉的那条进度
+
+  useEffect(() => {
+    if (!sessionId) return undefined
+    let alive = true
+    let timer = null
+    const poll = async () => {
+      if (!alive) return
+      let next = null
+      if (!document.hidden) {
+        next = await api('studioActivity', { sessionId }, 8000).catch(() => null)
+        if (alive && next) setState((old) => (old.activity?.id === next.activity?.id && JSON.stringify(old.focus) === JSON.stringify(next.focus) ? old : next))
+      }
+      if (alive) timer = setTimeout(poll, next?.activity?.state === 'working' ? FAST_MS : SLOW_MS)
+    }
+    poll()
+    return () => {
+      alive = false
+      clearTimeout(timer)
+    }
+  }, [sessionId])
+
+  const { focus, activity } = state
+  const act = activity && activity.state !== 'idle' && activity.id !== hidden ? activity : null
+  if (!act && !focus) return null
+
+  const close = () => {
+    setHidden(act.id)
+    api('studioActivityClear', { sessionId }).catch(() => {})
+  }
+  const where = focus
+    ? h('span', { 'data-strip-focus': '', style: { color: T.secondary, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 } },
+      L(`🎙 工作台：《${focus.title}》${focus.selected.length ? ` · 已选 ${focus.selected.length} 句` : ''}`, `🎙 Studio: "${focus.title}"${focus.selected.length ? ` · ${focus.selected.length} selected` : ''}`))
+    : null
+  const color = !act ? T.tertiary : act.state === 'working' ? T.accent : act.state === 'proposed' ? '#d9822b' : act.state === 'error' ? T.danger : '#2ea043'
+  const label = act ? L(act.state === 'working' ? `AI ${act.text}…` : act.state === 'proposed' ? `AI ${act.text}` : act.state === 'error' ? `AI 出错了：${act.text}` : `AI ${act.text}`, act.text) : null
+
+  return h('div', { 'data-studio-strip': act?.state ?? 'focus', style: { width: '100%', boxSizing: 'border-box', display: 'flex', alignItems: 'center', gap: 8, padding: '5px 10px', margin: '4px 0', borderRadius: 9, fontSize: 12, lineHeight: 1.5, background: T.layer, border: `0.5px solid ${act?.state === 'proposed' ? 'rgba(217,130,43,0.55)' : T.border}`, color: T.text, order: 0 } },
+    h('style', null, '@keyframes dshVoicePulse{0%,100%{opacity:1}50%{opacity:.25}}'),
+    act ? dot(color, act.state === 'working') : null,
+    act ? h('span', { 'data-strip-text': '', style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0, flexShrink: 1 } }, label) : where,
+    h('div', { style: { flex: 1 } }),
+    act && act.work && (act.state === 'proposed' || act.state === 'done')
+      ? link(act.state === 'proposed' ? L('去看改动单', 'Open sheet') : L('去看', 'Open'), () => openWorkInStudio(act.work, act.proposal ?? null), { 'data-strip-open': '' })
+      : null,
+    act ? link(L('AI 原话', 'AI reply'), () => openChatTab(), { 'data-strip-chat': '', title: L('切到对话页签看 AI 说了什么', 'Switch to the Chat tab') }) : null,
+    act && act.state !== 'working' ? h('button', { type: 'button', 'aria-label': L('关闭', 'Close'), onClick: close, style: { border: 'none', background: 'transparent', color: T.tertiary, cursor: 'pointer', fontSize: 13, padding: '0 2px' } }, '×') : null)
+}

@@ -1,4 +1,4 @@
-// 首页：一个输入框——想做什么声音？贴文字、拖文件、说要求，交给 AI；也可以不经过 AI 直接做
+// 首页：放素材（贴文字、拖文件），要求在 DSH 的输入框里跟 AI 说；也可以不经过 AI 直接做
 import { API, L, S, T, api, h, lang, useState } from '../core.js'
 import { play } from '../player.js'
 import { ASK_NOTE, Message, small, useAskAI } from './common.js'
@@ -29,7 +29,6 @@ const countChars = (t) => [...String(t)].filter((c) => !/\s/.test(c)).length
 export function HomePage(props) {
   const { onOpen, version } = props
   const ask = useAskAI(props)
-  const [wish, setWish] = useState('')
   const [content, setContent] = useState('') // 贴进来或读进来的文字
   const [file, setFile] = useState(null) // { name, path, kind: 'text'|'media' }
   const [busy, setBusy] = useState('')
@@ -55,29 +54,31 @@ export function HomePage(props) {
     return undefined
   }
 
-  const toAI = async () => {
+  /** 把素材（和一个常用说法）放进 DSH 输入框；用户补一句要求再发 */
+  const toAI = async (idea = '') => {
     const text = content.trim()
     const parts = [
       L('【声音工作台】用声音引擎帮我做：', '[Voice Studio] Use the voice engine to make this:'),
-      wish.trim() || L('（没写要求，你看内容判断该做成什么）', '(no instructions — decide from the content)'),
       ...(file ? [L(`文件：${file.path}`, `File: ${file.path}`)] : []),
-      ...(text && (!file || file.kind !== 'text') ? (countChars(text) <= INLINE_MAX ? [L('内容：', 'Content:'), text] : []) : []),
-      L('先给我一张制作单：做成什么（配音工程还是有声书）、怎么分角色、各用什么声音（说清免费还是收费）、大概多长、要花多少。我同意后再做；做好后我在声音工作台里看和改。', 'First give me a production plan: what to make, how to split roles, which voice for each (free or paid), rough length and cost. Start after I agree; I will review and edit it in the Voice Studio.'),
     ]
-    if (text && (!file || file.kind !== 'text') && countChars(text) > INLINE_MAX) {
-      // 太长：存成文件再给路径，免得塞满对话
-      setBusy('ai')
-      try {
-        const path = await upload(new File([text], 'content.txt', { type: 'text/plain' }))
-        parts.splice(2, 0, L(`内容在文件里：${path}`, `Content is in: ${path}`))
-      } catch (e) {
-        setBusy('')
-        return setError(e.message)
+    if (text && (!file || file.kind !== 'text')) {
+      if (countChars(text) <= INLINE_MAX) parts.push(L('内容：', 'Content:'), text)
+      else {
+        // 太长：存成文件再给路径，免得塞满对话
+        setBusy('ai')
+        try {
+          parts.push(L(`内容在文件里：${await upload(new File([text], 'content.txt', { type: 'text/plain' }))}`, 'Content is in the file above'))
+        } catch (e) {
+          setBusy('')
+          return setError(e.message)
+        }
       }
     }
-    const r = await ask(parts.join('\n'), { openChat: true })
+    parts.push(L('先给我一张制作单（做成什么、怎么分角色、各用什么声音、免费还是收费、大概多长），我同意后再做。', 'First give me a production plan (what, roles, voices, free or paid, length); start after I agree.'))
+    parts.push(`${L('要求：', 'Request: ')}${idea}`)
+    const r = await ask(parts.join('\n'))
     setBusy('')
-    setNotice(r === 'sent' ? L('已发到对话：AI 会先给你一张制作单，你同意后它再做', 'Sent: the AI will reply with a production plan first') : ASK_NOTE[r]())
+    setNotice(ASK_NOTE[r]())
     return undefined
   }
 
@@ -117,18 +118,17 @@ export function HomePage(props) {
   return h('div', { 'data-studio-home': '' },
     h('div', { onDragOver: (e) => { e.preventDefault(); setDrag(true) }, onDragLeave: () => setDrag(false), onDrop: (e) => { e.preventDefault(); setDrag(false); take(e.dataTransfer.files?.[0]) },
       style: { border: `${drag ? 1.5 : 0.5}px ${drag ? 'dashed' : 'solid'} ${drag ? T.accent : T.field}`, borderRadius: 14, padding: '14px 16px', maxWidth: 820, margin: '8px auto 18px' } },
-    h('div', { style: { fontSize: 17, fontWeight: 650, marginBottom: 10 } }, L('想做什么声音？', 'What do you want to make?')),
-    h('textarea', { 'data-home-wish': '', value: wish, rows: 2, onChange: (e) => setWish(e.target.value), onKeyDown: (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) toAI() }, placeholder: L('说说要求：给这份文案配个沉稳的旁白；这本小说按角色做成有声书；按字幕时间重新配音……', 'Describe it: a calm narration for this script; an audiobook with a voice per character; re-voice on subtitle timing…'), style: { ...S.input, height: 'auto', padding: '9px 11px', fontSize: 14, lineHeight: 1.6, resize: 'vertical', border: 'none', background: T.layer } }),
-    h('textarea', { 'data-home-content': '', value: content, rows: hasText ? 6 : 2, onChange: (e) => setContent(e.target.value), placeholder: L('把文案、小说、剧本贴到这里，或者把文件拖进这个框（txt、字幕、录音、视频都行）', 'Paste the script or novel here, or drop a file into this box (text, subtitles, audio or video)'), style: { ...S.input, height: 'auto', marginTop: 8, padding: '9px 11px', fontSize: 13.5, lineHeight: 1.7, resize: 'vertical' } }),
+    h('div', { style: { fontSize: 17, fontWeight: 650 } }, L('想做什么声音？', 'What do you want to make?')),
+    h('div', { style: { fontSize: 12.5, color: T.secondary, margin: '4px 0 10px', lineHeight: 1.6 } }, L('在下面的输入框里跟 AI 说要求。文案、小说、字幕、录音放这里，点「放进输入框」，AI 就拿得到。', 'Tell the AI what you want in the chat box below. Put the script, novel, subtitles or recording here and press "Add to chat".')),
+    h('textarea', { 'data-home-content': '', value: content, rows: hasText ? 6 : 3, onChange: (e) => setContent(e.target.value), placeholder: L('把文案、小说、剧本贴到这里，或者把文件拖进这个框（txt、字幕、录音、视频都行）', 'Paste the script or novel here, or drop a file into this box (text, subtitles, audio or video)'), style: { ...S.input, height: 'auto', padding: '9px 11px', fontSize: 13.5, lineHeight: 1.7, resize: 'vertical' } }),
     h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, flexWrap: 'wrap' } },
-      h('button', { type: 'button', 'data-home-ask': '', disabled: Boolean(busy) || (!wish.trim() && !hasText && !file), onClick: toAI, style: { ...S.primary, height: 32, padding: '0 16px', fontSize: 13.5, ...((busy || (!wish.trim() && !hasText && !file)) ? { opacity: 0.45 } : {}) } }, busy === 'ai' ? L('交给 AI…', 'Sending…') : L('交给 AI', 'Ask the AI')),
+      h('button', { type: 'button', 'data-home-ask': '', disabled: Boolean(busy) || (!hasText && !file), onClick: () => toAI(), style: { ...S.primary, height: 32, padding: '0 16px', fontSize: 13.5, ...((busy || (!hasText && !file)) ? { opacity: 0.45 } : {}) } }, busy === 'ai' ? L('放进去…', 'Adding…') : L('放进输入框', 'Add to chat')),
       h('label', { style: { ...S.button, height: 32, display: 'inline-flex', alignItems: 'center' } }, busy === 'upload' ? L('上传中…', 'Uploading…') : L('选文件', 'Choose file'),
         h('input', { type: 'file', accept: '.txt,.md,.srt,.vtt,audio/*,video/*', style: { display: 'none' }, onChange: (e) => take(e.target.files?.[0]) })),
       file ? h('span', { style: { fontSize: 12, color: T.secondary } }, `${file.name}${file.kind === 'text' && hasText ? L(`（${chars} 字）`, ` (${chars} chars)`) : ''}`, h('button', { type: 'button', onClick: () => { setFile(null); setContent('') }, style: { ...small(), height: 20, marginLeft: 6 } }, '×')) : hasText ? h('span', { style: { fontSize: 12, color: T.secondary } }, L(`${chars} 字`, `${chars} chars`)) : null,
-      h('div', { style: { flex: 1 } }),
-      h('span', { style: { fontSize: 11.5, color: T.tertiary } }, L('⌘↩ 发送', '⌘↩ to send'))),
-    !wish && !hasText && !file ? h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 } },
-      IDEAS().map((idea) => h('button', { key: idea, type: 'button', onClick: () => setWish(idea), style: { ...small(), borderRadius: 13, color: T.secondary } }, idea))) : null,
+      h('div', { style: { flex: 1 } })),
+    h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 } },
+      IDEAS().map((idea) => h('button', { key: idea, type: 'button', 'data-home-idea': '', disabled: Boolean(busy), onClick: () => (hasText || file ? toAI(idea) : ask(idea).then((r) => setNotice(ASK_NOTE[r]()))), style: { ...small(), borderRadius: 13, color: T.secondary } }, idea))),
     hasText ? h('div', { 'data-home-direct': '', style: { marginTop: 12, paddingTop: 10, borderTop: `0.5px solid ${T.border}` } },
       h('div', { style: { fontSize: 12, color: T.secondary, marginBottom: 6 } }, L('不用 AI，直接做：', 'Or do it yourself:')),
       h(VoicePicker, { value: voice, onChange: setVoice, compact: true }),

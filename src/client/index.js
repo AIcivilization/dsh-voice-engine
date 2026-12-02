@@ -5,6 +5,7 @@ import { VoiceLibrary } from './library.js'
 import { PickerDock } from './picker.js'
 import { SettingsSection } from './settings/index.js'
 import { STUDIO_ID, StudioView } from './studio/index.js'
+import { StudioStrip } from './studio/strip.js'
 
 // —— 挂载 ——
 const name = 'dsh-voice-engine-client'
@@ -71,6 +72,13 @@ function apply(ctx) {
       ctx.slots.register({ name: 'conversation.composer.dock', id: 'dsh-voice-engine', order: 45 }, PickerDock))
   } catch (error) {
     console.warn('[dsh-voice-engine] 音色候选条注册失败', error)
+  }
+  // 输入框上方：AI 在工作台里干什么（切到哪个页签都看得到）
+  try {
+    ctx.slots.inject('conversation.input.dock', () =>
+      ctx.slots.register({ name: 'conversation.input.dock', id: 'dsh-voice-engine/studio-strip', order: 44 }, StudioStrip))
+  } catch (error) {
+    console.warn('[dsh-voice-engine] 工作台状态条注册失败', error)
   }
   // 声音工作台：对话上方那一排页签（对话 / 轨迹 / 画廊……）里的一个
   try {

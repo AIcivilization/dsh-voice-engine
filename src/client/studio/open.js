@@ -4,17 +4,37 @@
 import { L, S, T, h, useState } from '../core.js'
 
 const LABELS = ['声音工作台', 'Voice Studio']
+const CHAT_LABELS = ['对话', 'Chat', 'Conversation']
 
-/** 找到页面上那个页签点一下；找不到返回 false */
-export function openStudioTab() {
+/** 找到对话标题下面那排页签里的某一个点一下；找不到返回 false */
+function clickTab(labels) {
   try {
-    const tab = [...document.querySelectorAll('[role="tab"]')].find((el) => LABELS.includes(el.textContent?.trim()))
+    const tab = [...document.querySelectorAll('[role="tab"]')].find((el) => labels.includes(el.textContent?.trim()))
     if (!tab) return false
     tab.click()
     return true
   } catch {
     return false
   }
+}
+
+export const openStudioTab = () => clickTab(LABELS)
+export const openChatTab = () => clickTab(CHAT_LABELS)
+
+/** 状态条上点「去看」：切到工作台，打开那件作品 */
+// 工作台可能还没挂上（刚切页签），所以先存着，工作台挂上时取走；已经挂着的收事件
+export const OPEN_EVENT = 'dsh-voice-engine:open-work'
+let pendingOpen = null
+export function takePendingOpen() {
+  const r = pendingOpen
+  pendingOpen = null
+  return r
+}
+export function openWorkInStudio(work, proposal = null) {
+  pendingOpen = { work, proposal }
+  const ok = openStudioTab()
+  window.dispatchEvent(new CustomEvent(OPEN_EVENT))
+  return ok
 }
 
 export function StudioLauncher() {

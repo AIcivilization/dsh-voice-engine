@@ -334,7 +334,7 @@ test('命令：带参数的都声明了 input；批量先出计划，加 --yes �
   assert.equal(getState().allow.s1, undefined)
 })
 
-test('界面代码能加载，注册三处插槽，崩了不影响插件', async () => {
+test('界面代码能加载，注册插槽（音色候选条、工作台状态条、工作台、设置），崩了不影响插件', async () => {
   const source = await readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
   let module
   const window = { __ModuleLoader__: { load: (def) => { module = def } } }
@@ -345,7 +345,7 @@ test('界面代码能加载，注册三处插槽，崩了不影响插件', async
   assert.deepEqual([...client.inject], ['slots'])
   const slots = []
   client.apply({ slots: { inject: (name, fn) => { fn(); slots.push(name) }, register: () => () => {} } })
-  assert.deepEqual(slots.sort(), ['conversation.composer.dock', 'conversation.view', 'settings.section'])
+  assert.deepEqual(slots.sort(), ['conversation.composer.dock', 'conversation.input.dock', 'conversation.view', 'settings.section'])
   assert.doesNotThrow(() => client.apply({ slots: { inject: () => { throw new Error('boom') } } }))
 })
 
@@ -363,4 +363,20 @@ test('发布的文件里不出现别的产品：只有找本机已装好的程�
     text.split('\n').forEach((line, i) => { if (banned.test(line) && !allowed(line)) hits.push(`${f.slice(root.length)}:${i + 1}`) })
   }
   assert.deepEqual(hits, [])
+})
+
+test('工具参数按 DSH 的写法：任何一层都不能有 required 数组（DSH 会因此拒绝注册全部工具）', async () => {
+  const { buildToolDefinitions } = await import('../lib/tools.js')
+  const captured = []
+  // 拦下原始写法：假装有 defineTool
+  const defs = await buildToolDefinitions({ get: () => null }, {})
+  assert.ok(defs.length >= 9)
+  const src = await readFile(new URL('../lib/tools.js', import.meta.url), 'utf8')
+  // 参数定义里出现 required: [ 就是 DSH 不认的写法
+  const bad = src.split('\n').map((line, i) => [line, i + 1]).filter(([line]) => /required:\s*\[/.test(line) && !/out\.required|const required/.test(line))
+  assert.deepEqual(bad.map(([, n]) => n), captured)
+  // 转成普通 JSON Schema 时，嵌套的必填也变成数组
+  const project = defs.find((d) => d.name === 'voice_project')
+  assert.deepEqual(project.parameters.properties.sentences.items.oneOf[1].required, ['text'])
+  assert.equal(project.parameters.properties.sentences.items.oneOf[1].properties.text.required, undefined)
 })

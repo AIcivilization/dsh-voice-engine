@@ -59,6 +59,6 @@ export function WorksList({ version, onOpen, initialKind = '' }) {
       KINDS().map((k) => h('button', { key: k.id, type: 'button', onClick: () => setKind(k.id), style: { ...small, ...(kind === k.id ? { borderColor: T.accent, color: T.accent } : {}) } }, k.label))),
     error ? h('div', { style: { ...S.muted, color: T.danger } }, error) : null,
     !works ? h('div', { style: S.muted }, L('读取中…', 'Loading…'))
-      : !works.length ? h('div', { style: { ...S.muted, padding: '12px 0' } }, L('还没有作品。在左边写几句话点「生成」，或者在对话里让 AI 配音、做有声书。', 'Nothing yet. Write something and press Generate, or ask the AI to dub or make an audiobook.'))
+      : !works.length ? h('div', { style: { ...S.muted, padding: '12px 0' } }, L('还没有作品。把文案放进上面的框，或者在下面的输入框里让 AI 配音、做有声书。', 'Nothing yet. Put a script in the box above, or ask the AI below to dub or make an audiobook.'))
         : works.map(row))
 }

@@ -40,33 +40,49 @@ export const Message = ({ error, notice }) => h('div', null,
   error ? h('div', { style: { ...S.muted, color: T.danger, marginTop: 6, whiteSpace: 'pre-wrap' } }, error) : null)
 
 /**
- * 交给 AI：把指令发到当前 DSH 对话，由对话里的 AI 调 voice_studio 去做。
- * 输入框里有没发的话就不动它，只接在后面、不发送，告诉用户。
- * 返回 'sent' 已发出；'draft' 放进了输入框等用户发；'copied' 不在对话页，复制了
+ * 交给 AI：工作台不自己发消息，只把话放进 DSH 原生输入框，用户看一眼按发送。
+ * 输入框里已经有字就接在后面。放好后把光标放进输入框。
+ * 返回 'draft' 放进了输入框；'copied' 不在对话页，复制了；'failed'
  */
 export function useAskAI(props) {
   const draft = props.useInput ? props.useInput((s) => s?.draft ?? '') : ''
-  return async (text, { openChat = false } = {}) => {
+  return async (text) => {
     const actions = props.inputActions
     if (!actions?.setDraft) return (await copyText(text)) ? 'copied' : 'failed'
-    if (draft.trim() || typeof actions.submit !== 'function') {
-      actions.setDraft(draft.trim() ? `${draft}\n\n${text}` : text)
-      if (openChat) props.openView?.('chat', '')
-      return 'draft'
-    }
-    actions.setDraft(text)
-    await new Promise((r) => setTimeout(r, 30))
-    actions.submit()
-    if (openChat) props.openView?.('chat', '')
-    return 'sent'
+    const old = typeof draft === 'string' ? draft : ''
+    actions.setDraft(old.trim() ? `${old.trimEnd()}\n\n${text}` : text)
+    focusComposer()
+    return 'draft'
   }
 }
 
 export const ASK_NOTE = {
-  sent: () => L('已交给 AI，它改好会交一份改动单过来', 'Sent to the AI; it will hand back a change sheet'),
-  draft: () => L('输入框里有没发的话：指令接在后面了，发送后 AI 才开始', 'Your unsent draft is still in the chat box; the instruction was added after it'),
-  copied: () => L('不在 DSH 对话里：指令已复制，粘贴到对话里发送', 'Not in a DSH chat: the instruction was copied'),
-  failed: () => L('没发出去', 'Could not send'),
+  draft: () => L('已放进下面的输入框，补一句要求或直接按发送', 'Added to the chat box below; add details or just send'),
+  copied: () => L('不在 DSH 对话里：已复制，粘贴到对话里发送', 'Not in a DSH chat: copied, paste it into the chat'),
+  failed: () => L('没放进去', 'Could not add it'),
+}
+
+/** 把光标放进 DSH 的输入框（找不到就算了） */
+export function focusComposer() {
+  setTimeout(() => {
+    try {
+      const boxes = [...document.querySelectorAll('[contenteditable="true"], textarea')]
+        .filter((el) => !el.closest('[data-studio]') && el.offsetParent !== null)
+      const box = boxes[boxes.length - 1]
+      if (!box) return
+      box.focus()
+      if (box.isContentEditable) {
+        const range = document.createRange()
+        range.selectNodeContents(box)
+        range.collapse(false)
+        const sel = window.getSelection()
+        sel?.removeAllRanges()
+        sel?.addRange(range)
+      }
+    } catch {
+      // 不影响放进去的字
+    }
+  }, 60)
 }
 
 /** 上传到本机：原样存进输出目录的 uploads/，返回路径 */
