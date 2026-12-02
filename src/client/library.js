@@ -1,11 +1,10 @@
-// 右侧栏：音色库
+// 音色库：声音工作台里的「音色」页
 import { SEND_ERROR, library, pickText, sendToChat } from './chat.js'
 import { AUDIO_API, GROUPS, L, LANGS, MAX_COMPARE, S, T, TRY_TEXT, USE_CHIPS, api, h, kindOf, lang, pname, post, sourceListeners, useCallback, useEffect, useRef, useState, voiceMeta } from './core.js'
 import { play, player, stopPlayer, usePlayer } from './player.js'
 import { CompareList, VoiceRow } from './voice-row.js'
-import { StudioLauncher } from './studio/open.js'
 
-// —— 右侧栏：音色库。每家一栏；收费的那栏很长，默认收起 ——
+// —— 音色库。每家一栏；收费的那栏很长，默认收起 ——
 export const PAGE = 60
 export const SECTIONS_KEY = 'dsh-voice-engine.sections'
 export const loadOpen = () => {
@@ -51,7 +50,7 @@ export function EngineNote({ provider, onInstalled }) {
   return h('div', { style: { ...S.muted, padding: '6px 8px', borderRadius: 7, background: T.layer, marginBottom: 6 } },
     provider.reason, provider.fix ? `。${provider.fix}` : '',
     provider.setup?.type === 'install' && !started && !/正在安装/.test(provider.reason ?? '') ? h('button', { type: 'button', onClick: install, disabled: busy, style: { ...S.button, height: 22, padding: '0 7px', fontSize: 11.5, marginLeft: 4 } }, busy ? L('开始…', 'Starting…') : background ? L('下载安装（约 2 GB）', 'Download (about 2 GB)') : L('安装', 'Install')) : null,
-    started ? h('div', { style: { color: T.ok } }, L('已经开始下载。进度在「设置 → 声音引擎 → Ming：安装」，装好就能用。', 'Download started. Progress is under Settings → Voice Engine → Ming: install.')) : null,
+    started ? h('div', { style: { color: T.ok } }, L('已经开始下载。进度在「声音工作台 → 声音来源 → Ming」，装好就能用。', 'Download started. Progress is under Voice Studio → Sources → Ming.')) : null,
     error ? h('div', { style: { color: T.danger } }, error) : null)
 }
 
@@ -241,7 +240,7 @@ export function VoiceLibrary(props) {
         L(`已确认能用 ${meta.readyCount} 个，还有 ${untested} 个没试过。`, `${meta.readyCount} confirmed ready, ${untested} untested. `),
         h('button', { type: 'button', onClick: scan, disabled: scanning, style: { ...small, marginLeft: 4 } }, scanning ? L('查找中，约一分钟…', 'Scanning…') : L('找出能用的', 'Find ready voices')),
         h('div', { style: { fontSize: 11 } }, L(`只查超拟人音色：未授权的不扣字，能用的每个扣 2 字，最多约 ${meta.hyperTotal * 2} 字。`, `Hyper voices only. Unlicensed are free, ready ones use 2 characters each, about ${meta.hyperTotal * 2} at most.`))) : null,
-      !meta?.configured && meta ? h('div', { style: { ...S.muted, marginTop: 6 } }, L('免费样音可以直接听。要合成试听，先到「设置 → 声音引擎」填写凭据。', 'Free samples play right away. To synthesize, add credentials in Settings → Voice Engine.')) : null,
+      !meta?.configured && meta ? h('div', { style: { ...S.muted, marginTop: 6 } }, L('免费样音可以直接听。要合成试听，先到「声音工作台 → 声音来源」填写凭据。', 'Free samples play right away. To synthesize, add credentials in Voice Studio → Sources.')) : null,
       result && !result.total ? h('div', { style: { ...S.muted, padding: '12px 0' } }, L('没有匹配的音色。放宽条件试试。', 'No matching voices. Try fewer filters.')) : null,
       (result?.voices ?? []).map(row),
       result && result.total > result.voices.length ? h('button', { type: 'button', onClick: () => setLimit((n) => n + PAGE), style: { ...S.button, width: '100%', marginTop: 8 } }, L(`再显示一些（还有 ${result.total - result.voices.length} 个）`, `Show more (${result.total - result.voices.length} left)`)) : null)
@@ -250,14 +249,13 @@ export function VoiceLibrary(props) {
       others[p.id] && !others[p.id].total ? h('div', { style: { ...S.muted, padding: '8px 0' } }, L('没有匹配的音色。', 'No matching voices.')) : null,
       (others[p.id]?.voices ?? []).map(row))
 
-  return h('div', { 'data-voice-library': '', style: { height: '100%', overflowY: 'auto', padding: '12px 14px', boxSizing: 'border-box', color: T.text, fontSize: 13 } },
-    h(StudioLauncher),
+  return h('div', { 'data-voice-library': '', style: { maxWidth: 760, color: T.text, fontSize: 13 } },
     meta ? h('div', { style: { fontSize: 12.5, marginBottom: 8 } },
       L('默认音色：', 'Default voice: '),
       h('strong', null, meta.default.name),
       defaultProvider ? h('span', { style: { color: T.secondary } }, ` · ${pname(defaultProvider)}`) : null,
       meta.default.chosen ? null : h('span', { style: { color: T.secondary } }, L('（自动选择）', ' (automatic)'))) : null,
-    noSource ? h('div', { style: { ...S.muted, padding: '6px 8px', borderRadius: 7, background: T.layer, marginBottom: 8 } }, L('一个来源都没勾选。到「设置 → 声音引擎 → 声音引擎接入口」勾选要用的。', 'No source is selected. Tick the ones you want in Settings → Voice Engine → Voice sources.')) : null,
+    noSource ? h('div', { style: { ...S.muted, padding: '6px 8px', borderRadius: 7, background: T.layer, marginBottom: 8 } }, L('一个来源都没勾选。到「声音工作台 → 声音来源」勾选要用的。', 'No source is selected. Tick the ones you want in Voice Studio → Sources.')) : null,
     meta && !noSource ? h(ReadAloud, { voice: meta.default, paid: defaultProvider?.cost === 'paid' }) : null,
     h('input', { value: query, onChange: (e) => setQuery(e.target.value), placeholder: L('名字、拼音、用途…', 'Name, pinyin, use…'), style: S.input }),
     h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 6, alignItems: 'center' } },

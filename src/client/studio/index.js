@@ -1,9 +1,12 @@
-// 声音工作台：对话上方的一个页签（conversation.view）。
+// 声音工作台：对话上方的一个页签（conversation.view）。声音引擎的所有界面都在这里，左边一条导航：
+//   作品（首页、作品页）· 音色（音色库）· 克隆声音 · 声音来源（开通、登录、Key、下载）· 对外接口
 // 跟 AI 说话只用 DSH 原生输入框；工作台负责放素材、看、听、选句子、收改动单。
-// 首页：放素材 + 作品；打开作品进作品页：剧本、改动单、历史。
-import { L, S, T, api, h, useEffect, useState } from '../core.js'
+import { VoiceLibrary } from '../library.js'
+import { L, T, api, h, useEffect, useState } from '../core.js'
 import { play, stopPlayer } from '../player.js'
 import { MyVoicesCard } from '../settings/clone.js'
+import { SourcesPage } from '../settings/index.js'
+import { OutletCard } from '../settings/outlet.js'
 import { HomePage } from './home.js'
 import { OPEN_EVENT, takePendingOpen } from './open.js'
 import { TranscriptView } from './listen.js'
@@ -11,9 +14,20 @@ import { WorkPage } from './work.js'
 
 export const STUDIO_ID = 'dsh-voice-engine/studio'
 
+const NAV = () => [
+  { id: 'works', icon: '🎬', label: L('作品', 'Work') },
+  { id: 'voices', icon: '🎧', label: L('音色', 'Voices') },
+  { id: 'clone', icon: '🧬', label: L('克隆声音', 'Cloned voices') },
+  { id: 'sources', icon: '🔌', label: L('声音来源', 'Sources') },
+  { id: 'outlet', icon: '🔗', label: L('对外接口', 'Outlet') },
+]
+// 切页签时工作台会重新挂上：记住在哪一页
+let lastNav = 'works'
+
 export function StudioView(props) {
   const [open, setOpen] = useState(null) // 打开的作品
-  const [voices, setVoices] = useState(false)
+  const [nav, setNavState] = useState(lastNav)
+  const setNav = (id) => { lastNav = id; setNavState(id) }
   const [version, setVersion] = useState(0)
   const sessionId = props.sessionId ? String(props.sessionId) : ''
   const back = () => {
@@ -25,7 +39,7 @@ export function StudioView(props) {
   const onOpen = (work) => {
     if (work.kind === 'audio') return play(`work:${work.id}`, { work: work.id }).catch(() => {})
     stopPlayer()
-    setVoices(false)
+    setNav('works')
     setOpen(work)
     return undefined
   }
@@ -33,9 +47,10 @@ export function StudioView(props) {
   useEffect(() => {
     const take = () => {
       const req = takePendingOpen()
-      if (!req?.work) return
+      if (req?.nav) return setNav(req.nav)
+      if (!req?.work) return undefined
       stopPlayer()
-      setVoices(false)
+      setNav('works')
       setOpen((cur) => (cur?.id === req.work ? cur : { id: req.work, kind: 'project' }))
       if (req.proposal) {
         let tries = 0
@@ -48,6 +63,7 @@ export function StudioView(props) {
         }
         setTimeout(find, 100)
       }
+      return undefined
     }
     take()
     // 切去对话页签再切回来，页面是重新挂上的：接着打开刚才在看的作品
@@ -60,16 +76,27 @@ export function StudioView(props) {
     window.addEventListener(OPEN_EVENT, take)
     return () => window.removeEventListener(OPEN_EVENT, take)
   }, [])
-  const page = !open ? h(HomePage, { ...props, onOpen, version })
+  const worksPage = !open ? h(HomePage, { ...props, onOpen, version })
     : open.kind === 'transcript' ? h(TranscriptView, { ...props, id: open.id, onBack: back, onOpen })
       : h(WorkPage, { ...props, key: open.id, id: open.id, initialSelected: open.selected, initialChapter: open.chapter, onBack: back })
-  return h('div', { 'data-studio': '', style: { height: '100%', overflowY: 'auto', boxSizing: 'border-box', padding: '14px 20px', color: T.text, fontSize: 13 } },
-    h('div', { style: { maxWidth: 1240, margin: '0 auto' } },
-      !open ? h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 } },
-        h('div', { style: { fontSize: 15, fontWeight: 700 } }, L('声音工作台', 'Voice Studio')),
-        h('span', { style: { fontSize: 12, color: T.tertiary } }, L('你说要什么，AI 来做；你听、你挑、你拍板', 'You say it, the AI makes it; you listen and decide')),
-        h('div', { style: { flex: 1 } }),
-        h('button', { type: 'button', 'data-studio-voices': '', onClick: () => setVoices(!voices), style: { ...S.button, ...(voices ? { borderColor: T.accent, color: T.accent } : {}) } }, L('克隆声音', 'Cloned voices'))) : null,
-      !open && voices ? h('div', { style: { maxWidth: 820, margin: '10px auto' } }, h(MyVoicesCard, { open: true, onToggle: () => setVoices(false) })) : null,
-      page))
+  const page = nav === 'voices' ? h(VoiceLibrary, props)
+    : nav === 'clone' ? h('div', { style: { maxWidth: 760 } }, h(MyVoicesCard, { open: true, onToggle: () => {} }))
+      : nav === 'sources' ? h(SourcesPage)
+        : nav === 'outlet' ? h('div', { style: { maxWidth: 760 } }, h(OutletCard, { open: true, onToggle: () => {} }))
+          : worksPage
+  const working = nav === 'works' && open // 作品页要宽：导航收成一列图标
+  const rail = h('nav', { 'data-studio-nav': nav, 'aria-label': L('声音工作台', 'Voice Studio'), style: { width: working ? 44 : 128, flexShrink: 0, position: 'sticky', top: 0, alignSelf: 'flex-start', display: 'flex', flexDirection: 'column', gap: 2, paddingTop: 2 } },
+    !working ? h('div', { style: { fontSize: 14.5, fontWeight: 700, padding: '2px 8px 8px' } }, L('声音工作台', 'Voice Studio')) : null,
+    NAV().map((item) => h('button', { key: item.id, type: 'button', 'data-nav': item.id, title: item.label, 'aria-current': nav === item.id ? 'page' : undefined,
+      onClick: () => { if (item.id === nav && item.id === 'works' && open) back(); else setNav(item.id) },
+      style: { display: 'flex', alignItems: 'center', gap: 8, height: 32, padding: working ? 0 : '0 8px', justifyContent: working ? 'center' : 'flex-start', border: 'none', borderRadius: 8, cursor: 'pointer', fontSize: 13, textAlign: 'left',
+        background: nav === item.id ? T.layer : 'transparent', color: nav === item.id ? T.text : T.secondary, fontWeight: nav === item.id ? 600 : 400 } },
+      h('span', { 'aria-hidden': true, style: { fontSize: 14 } }, item.icon),
+      working ? null : h('span', null, item.label))))
+  return h('div', { 'data-studio': '', style: { height: '100%', overflowY: 'auto', boxSizing: 'border-box', padding: '14px 16px', color: T.text, fontSize: 13 } },
+    h('div', { style: { display: 'flex', gap: 14, maxWidth: 1320, margin: '0 auto' } },
+      rail,
+      h('div', { style: { flex: 1, minWidth: 0 } },
+        nav === 'works' && !open ? h('div', { style: { fontSize: 12, color: T.tertiary, margin: '4px 0 6px' } }, L('你说要什么，AI 来做；你听、你挑、你拍板', 'You say it, the AI makes it; you listen and decide')) : null,
+        page)))
 }

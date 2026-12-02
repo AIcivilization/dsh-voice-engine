@@ -43,7 +43,7 @@ export function openLibrary(request) {
   try {
     openSidebar?.()
   } catch (error) {
-    console.warn('[dsh-voice-engine] 打不开右侧栏', error)
+    console.warn('[dsh-voice-engine] 打不开声音工作台的音色页', error)
   }
   if (request?.query !== undefined) {
     library.query = request.query

@@ -1,4 +1,4 @@
-// 「打开声音工作台」：左侧栏底部、空对话那一行、右侧音色库顶上都有这个按钮，都走 openStudioAnywhere。
+// 「打开声音工作台」：左侧栏底部、空对话那一行、设置页都有这个按钮，都走 openStudioAnywhere。
 // 工作台是对话标题下面的一个页签（「对话 | 声音工作台」）。DSH 不让插件从别处切换页签，这里替用户点那个页签。
 // 空对话里 DSH 不显示页签：先替用户发一条 /voice-studio（宿主命令，不走模型、不花 token），对话有了内容页签就出来了。
 // 不在对话里（比如在插件页）：先点「新建会话」，再照上面做。
@@ -26,6 +26,7 @@ export const openChatTab = () => clickTab(CHAT_LABELS)
 
 /** 状态条上点「去看」：切到工作台，打开那件作品 */
 // 工作台可能还没挂上（刚切页签），所以先存着，工作台挂上时取走；已经挂着的收事件
+// pendingOpen：{ work, proposal } 打开作品；{ nav } 切到工作台里的某一页（voices、clone、sources、outlet）
 export const OPEN_EVENT = 'dsh-voice-engine:open-work'
 let pendingOpen = null
 export function takePendingOpen() {
@@ -33,11 +34,19 @@ export function takePendingOpen() {
   pendingOpen = null
   return r
 }
+const notify = () => window.dispatchEvent(new CustomEvent(OPEN_EVENT))
 export function openWorkInStudio(work, proposal = null) {
   pendingOpen = { work, proposal }
   const ok = openStudioTab()
-  window.dispatchEvent(new CustomEvent(OPEN_EVENT))
+  notify()
   return ok
+}
+/** 打开工作台的某一页；不在对话里就先开一个对话 */
+export async function openStudioAt(nav) {
+  pendingOpen = { nav }
+  const r = await openStudioAnywhere()
+  notify()
+  return r
 }
 
 // —— 屏幕上的对话：输入框上方的状态条挂上时登记（每个对话都有一条，空对话也有） ——
@@ -151,16 +160,14 @@ export function HeroStudioButton(props) {
     note ? h('span', { style: { fontSize: 11.5, color: T.secondary } }, note) : null)
 }
 
-/** 右侧音色库顶上 */
-export function StudioLauncher() {
+/** 设置页等处的「打开声音工作台」按钮；nav 指定打开哪一页 */
+export function OpenStudioButton({ nav = '', label }) {
   const [note, setNote] = useState('')
   const open = async () => {
-    const r = await openStudioAnywhere()
+    const r = await (nav ? openStudioAt(nav) : openStudioAnywhere())
     setNote(OPEN_NOTE[r]?.() ?? '')
   }
-  return h('div', { 'data-studio-launcher': '', style: { marginBottom: 12 } },
-    h('button', { type: 'button', onClick: open, style: { ...S.primary, width: '100%', height: 34, fontSize: 13.5 } }, L('打开声音工作台 →', 'Open Voice Studio →')),
-    h('div', { style: { fontSize: 11.5, color: T.secondary, marginTop: 5, lineHeight: 1.5 } },
-      L('配音、有声书、按字幕配音、加背景音乐都在工作台里做，AI 帮你改。', 'Dubbing, audiobooks, subtitle timing and music, edited with the AI.')),
-    note ? h('div', { style: { ...S.muted, marginTop: 6, padding: '8px 10px', borderRadius: 8, background: T.layer, color: T.text } }, note) : null)
+  return h('div', { 'data-open-studio': '' },
+    h('button', { type: 'button', onClick: open, style: { ...S.primary, height: 32, padding: '0 16px', fontSize: 13.5 } }, label ?? L('打开声音工作台 →', 'Open the Voice Studio →')),
+    note ? h('div', { style: { ...S.muted, marginTop: 6 } }, note) : null)
 }

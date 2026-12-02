@@ -1,4 +1,4 @@
-// 设置页：声音引擎接入口、加声音来源、凭据卡片
+// 声音工作台「声音来源」页：勾选来源、加声音来源、凭据卡片
 import { library } from '../chat.js'
 import { API, GROUPS, L, S, T, ago, api, h, kindOf, pname, sourceListeners, tagsOf, useEffect, useState } from '../core.js'
 import { CardHead, DoctorResult } from './common.js'
@@ -90,9 +90,9 @@ export function AddSourcePanel({ onAdded, onClose }) {
 }
 
 /**
- * 声音引擎接入口：声音从哪几家来。各家由注册表给出，这里不写死。
+ * 声音来源：声音从哪几家来。各家由注册表给出，这里不写死。
  * 勾选是全局的：没勾的那家，AI 工具、音色库、命令和出口都不用。
- * 收起时只有标题、来源勾选和一句说明；展开后是每家的状态和日常设置。给别的软件用的在「声音引擎出口」。
+ * 收起时只有标题、来源勾选和一句说明；展开后是每家的状态和日常设置。给别的软件用的在「对外接口」。
  */
 export function EngineCard({ status, open, onToggle, settingsBusy, setSetting, onChanged }) {
   const [adding, setAdding] = useState(false)
@@ -173,9 +173,9 @@ export function EngineCard({ status, open, onToggle, settingsBusy, setSetting, o
   const ready = picked.filter((p) => p.ready)
   const how = !info ? ''
     : !picked.length ? L('一个来源都没勾选，声音引擎现在用不了。', 'No source is selected, so the voice engine cannot be used.')
-    : L(`勾选了 ${picked.length} 家，${ready.length} 家现在能用。AI、音色库和「声音引擎出口」都只用勾选的。`, `${picked.length} selected, ${ready.length} ready. The AI, the voice library and the outlet use only these.`)
+    : L(`勾选了 ${picked.length} 家，${ready.length} 家现在能用。AI、音色库和「对外接口」都只用勾选的。`, `${picked.length} selected, ${ready.length} ready. The AI, the voice library and the outlet use only these.`)
   return h('div', { 'data-voice-card': 'engine', style: S.card },
-    h(CardHead, { title: L('声音引擎接入口', 'Voice sources'), open, onToggle, summary: open ? L('收起', 'Collapse') : L('详细', 'Details') }),
+    h(CardHead, { title: L('声音来源', 'Voice sources'), open, onToggle, summary: open ? L('收起', 'Collapse') : L('详细', 'Details') }),
     info ? h('div', { style: { marginBottom: 8 } }, GROUPS.map(group)) : null,
     info && !adding ? h('button', { type: 'button', onClick: () => setAdding(true), 'data-voice-add': '', style: { ...S.button, height: 26, fontSize: 12, marginBottom: 6 } }, L('+ 添加声音来源', '+ Add a voice source')) : null,
     adding ? h(AddSourcePanel, { onClose: () => setAdding(false), onAdded: (r) => { setInfo((old) => ({ ...old, providers: r.providers })); onChanged?.(); sourceListeners.forEach((fn) => fn()) } }) : null,
@@ -186,7 +186,7 @@ export function EngineCard({ status, open, onToggle, settingsBusy, setSetting, o
       GROUPS.map((g) => list.filter(g.test).length ? h('div', { key: g.id, style: { marginTop: 6 } },
         h('div', { style: { fontSize: 12, fontWeight: 600, color: g.id === 'free' ? T.ok : T.text } }, g.title()),
         list.filter(g.test).map(line)) : null),
-      h('div', { style: { ...S.muted, margin: '10px 0' } }, L(`默认音色：${status.default.name}${status.default.chosen ? '' : '（自动选择）'}。在对话页右侧栏的「声音引擎」里试听、对比、更换，或发 /voice-list 打开。`, `Default voice: ${status.default.name}${status.default.chosen ? '' : ' (automatic)'}. Listen, compare, and change it under Voice Engine in the right sidebar of a conversation, or send /voice-list.`)),
+      h('div', { style: { ...S.muted, margin: '10px 0' } }, L(`默认音色：${status.default.name}${status.default.chosen ? '' : '（自动选择）'}。在声音工作台的「音色」页里试听、对比、更换，或发 /voice-list 打开。`, `Default voice: ${status.default.name}${status.default.chosen ? '' : ' (automatic)'}. Listen, compare, and change it on the Voices page of the Voice Studio, or send /voice-list.`)),
       h('label', { style: { display: 'flex', gap: 8, alignItems: 'flex-start', marginBottom: 10, cursor: 'pointer' } },
         h('input', { type: 'checkbox', checked: status.settings.guard, disabled: settingsBusy, onChange: (e) => setSetting({ guard: e.target.checked }), style: { marginTop: 3 } }),
         h('span', null,

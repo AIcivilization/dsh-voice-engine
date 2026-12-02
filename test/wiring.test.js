@@ -108,7 +108,7 @@ test('工具的返回和文字都能转成 JSON，失败不抛异常', async () 
   const { value, text } = await run('voice_speak', { text: '你好' })
   assert.equal(value.ok, false)
   assert.equal(value.kind, 'credentials')
-  assert.match(text, /设置/)
+  assert.match(text, /声音来源/)
   assert.deepEqual(toPlainJson(value), value)
 })
 
@@ -203,7 +203,7 @@ test('诊断：分清服务没开、凭据不对', async () => {
   const { env } = await makeEnv({ credentials: false })
   const none = await runDoctor({ env, synth: fakeSynth() })
   assert.equal(none.ok, false)
-  assert.match(none.steps[0].fix, /设置/)
+  assert.match(none.steps[0].fix, /声音来源/)
 
   const made = await makeEnv()
   const noHyper = await runDoctor({ env: made.env, synth: fakeSynth({ denied: (_v, engine) => engine === 'hyper' }) })

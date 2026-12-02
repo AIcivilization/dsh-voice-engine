@@ -111,7 +111,7 @@ export const tagsOf = (p) => [
   p.capabilities?.clone ? L('能克隆', 'can clone') : '',
 ].filter(Boolean).join(' · ')
 
-// 来源勾选变了：音色库（在右侧栏，一直挂着）要跟着刷新
+// 来源勾选变了：音色库要跟着刷新
 export const sourceListeners = new Set()
 
 export const ago = (iso) => {

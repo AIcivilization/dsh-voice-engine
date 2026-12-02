@@ -1,19 +1,15 @@
 // 入口：把界面挂到 DSH 上。界面崩了不能影响命令和 AI 工具，注册一律包在 try/catch 里
 import { clearComposerOf, sendToChat, setComposerOf, setOpenSidebar } from './chat.js'
 import { L, h, setLocaleService } from './core.js'
-import { VoiceLibrary } from './library.js'
 import { PickerDock } from './picker.js'
 import { SettingsSection } from './settings/index.js'
 import { STUDIO_ID, StudioView } from './studio/index.js'
 import { StudioStrip } from './studio/strip.js'
-import { HeroStudioButton, StudioFooterButton } from './studio/open.js'
+import { HeroStudioButton, StudioFooterButton, openStudioAt } from './studio/open.js'
 
 // —— 挂载 ——
 const name = 'dsh-voice-engine-client'
 const inject = ['slots']
-const SIDEBAR_TAB_ID = 'dsh-voice-engine/voices'
-const SIDEBAR_KIND = 'dsh-voice-engine-voices'
-const GuideIcon = () => h('span', { style: { fontSize: 20 } }, '🎙')
 
 function apply(ctx) {
   try {
@@ -40,34 +36,8 @@ function apply(ctx) {
   } catch (error) {
     console.warn('[dsh-voice-engine] 拿不到对话输入框', error)
   }
-  try {
-    ctx.inject?.(['sidebarRight', 'sidebarRightTabs'], (scope) => {
-      const right = scope.get?.('sidebarRight') ?? scope.sidebarRight
-      const tabs = scope.get?.('sidebarRightTabs') ?? scope.sidebarRightTabs
-      if (!right?.openTab || !tabs?.register) return
-      setOpenSidebar(() => right.openTab(SIDEBAR_KIND))
-      const effect = (fn, label) => (scope.effect ? scope.effect(fn, label) : fn())
-      effect(() => tabs.register({
-        id: SIDEBAR_TAB_ID,
-        kind: SIDEBAR_KIND,
-        priority: 'extension',
-        keepMounted: true,
-        title: () => L('声音引擎', 'Voice Engine'),
-        guide: [{
-          id: 'xfyun-voices',
-          order: 70,
-          title: () => L('声音引擎', 'Voice Engine'),
-          description: () => L('找音色、试听、对比，选一个当默认', 'Find, listen, compare, and pick a default voice'),
-          icon: GuideIcon,
-        }],
-      }), 'dsh-voice-engine: sidebar type')
-      const slots = scope.slots ?? ctx.slots
-      const body = () => slots.register({ name: 'sidebar.right.pane.tab', key: SIDEBAR_TAB_ID }, VoiceLibrary)
-      effect(() => (slots.inject ? slots.inject('sidebar.right.pane.tab', body) : body()), 'dsh-voice-engine: sidebar body')
-    })
-  } catch (error) {
-    console.warn('[dsh-voice-engine] 拿不到右侧栏', error)
-  }
+  // 音色库在声音工作台的「音色」页：/voice-list、AI 的 voice_voices open 都切到那里
+  setOpenSidebar(() => openStudioAt('voices'))
   try {
     ctx.slots.inject('conversation.composer.dock', () =>
       ctx.slots.register({ name: 'conversation.composer.dock', id: 'dsh-voice-engine', order: 45 }, PickerDock))

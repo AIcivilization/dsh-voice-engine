@@ -178,7 +178,7 @@ test('模型：能打开音色库、设默认音色；目录外的给出提示',
   const run = await tools()
   const opened = await run({ action: 'open', query: '旁白' })
   assert.equal(opened.value.opened, true)
-  assert.match(opened.text, /音色库/)
+  assert.match(opened.text, /「音色」页/)
   assert.deepEqual(takeLibraryRequest('s7'), { query: '旁白' })
   const set = await run({ action: 'default', code: '聆飞瀚' })
   assert.match(set.text, /聆飞瀚/)
@@ -207,9 +207,9 @@ test('命令：/voice-list 打开音色库；/voice-default 设和查，不花�
   assert.equal(synth.calls.length, 0)
 })
 
-test('界面代码：对比、选用、费用提示都在，打开侧栏接上了', async () => {
+test('界面代码：对比、选用、费用提示都在，打开音色库切到工作台的「音色」页', async () => {
   const code = await readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
-  for (const marker of ['trialPlan', 'setDefault', 'voiceMeta', 'CompareList', 'data-voice-compare', 'x-xfyun-charged', 'right.openTab(SIDEBAR_KIND)']) {
+  for (const marker of ['trialPlan', 'setDefault', 'voiceMeta', 'CompareList', 'data-voice-compare', 'x-xfyun-charged', "openStudioAt(\"voices\")"]) {
     assert.ok(code.includes(marker), marker)
   }
 })

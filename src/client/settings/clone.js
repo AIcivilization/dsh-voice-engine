@@ -215,7 +215,7 @@ export function MyVoicesCard({ open, onToggle }) {
   return h('div', { 'data-voice-card': 'clone', style: S.card },
     h(CardHead, { title: L('克隆声音', 'Cloned voices'), open, onToggle, summary }),
     open && info ? h('div', { style: { marginTop: 10 } },
-      !can ? h('div', { style: { ...S.muted, marginBottom: 8 } }, L('克隆要一个能克隆的来源：本机 Ming（Apple 芯片的 Mac，免费）或火山引擎（收费），在「声音引擎接入口」里勾选。', 'Cloning needs a source that can clone: local Ming (Apple silicon Mac, free) or Volcengine (paid), ticked under Voice sources.')) : null,
+      !can ? h('div', { style: { ...S.muted, marginBottom: 8 } }, L('克隆要一个能克隆的来源：本机 Ming（Apple 芯片的 Mac，免费）或火山引擎（收费），在「声音来源」里勾选。', 'Cloning needs a source that can clone: local Ming (Apple silicon Mac, free) or Volcengine (paid), ticked under Voice sources.')) : null,
       profiles.map((p) => h('div', { key: p.id, 'data-voice-profile': p.id },
         h('div', { style: { display: 'flex', alignItems: 'center', gap: 6 } },
           h('div', { style: { flex: 1, minWidth: 0 } }, h(VoiceRow, { voice: asVoice(p), compact: true })),

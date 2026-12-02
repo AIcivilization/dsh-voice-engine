@@ -1,9 +1,9 @@
-// 设置页：声音引擎出口
+// 声音工作台「对外接口」页
 import { API, L, S, T, ago, api, h, pname, sourceListeners, useEffect, useState } from '../core.js'
 import { CardHead, CopyLine } from './common.js'
 
 /**
- * 声音引擎出口：给别的软件用。DSH 插件自动接上；别的软件按它认得的格式接：
+ * 对外接口：给别的软件用。DSH 插件自动接上；别的软件按它认得的格式接：
  * 多数软件用 OpenAI 格式，自己写程序用本机接口或 SDK。
  * 本机接口的开关、收费来源要不要对外，都在这里。
  */
@@ -71,8 +71,8 @@ export function OutletCard({ open, onToggle }) {
       h('div', { style: S.muted }, L(`会扣你的${p.name}额度，一次最多按确认阈值那么多字。不打开时，别的软件只能用勾选了的免费来源。`, `Uses your ${pname(p)} quota, capped per request by the confirmation threshold. When off, other software can only use the free sources you ticked.`))))
 
   return h('div', { 'data-voice-card': 'outlet', style: S.card },
-    h(CardHead, { title: L('声音引擎出口', 'Voice outlet'), open, onToggle, summary, summaryColor: connected.length ? T.ok : T.secondary }),
-    h('div', { style: { ...S.muted, marginTop: 8 } }, L('给所有需要声音的软件用：DSH 里的插件自动能用；别的软件填上地址和令牌就能接上，用的是你在「接入口」勾选的声音，包括「克隆声音」。', 'For any software that needs a voice: DSH plugins use it automatically; other software connects with the address and token. It uses the sources ticked under Voice sources, including Cloned voices.')),
+    h(CardHead, { title: L('对外接口', 'Outlet'), open, onToggle, summary, summaryColor: connected.length ? T.ok : T.secondary }),
+    h('div', { style: { ...S.muted, marginTop: 8 } }, L('给所有需要声音的软件用：DSH 里的插件自动能用；别的软件填上地址和令牌就能接上，用的是你在「声音来源」勾选的声音，包括「克隆声音」。', 'For any software that needs a voice: DSH plugins use it automatically; other software connects with the address and token. It uses the sources ticked under Voice sources, including Cloned voices.')),
     error ? h('div', { style: { ...S.muted, color: T.danger, marginTop: 6 } }, error) : null,
     open && info ? h('div', { style: { borderTop: `0.5px solid ${T.border}`, marginTop: 10, paddingTop: 10 } },
       h('label', { style: { display: 'flex', gap: 8, alignItems: 'flex-start', marginBottom: 8, cursor: 'pointer' } },

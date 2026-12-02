@@ -391,7 +391,7 @@ test('来源勾选：没勾的那家对外不列音色、不能合成；讯飞�
     assert.equal(closed.status, 403)
     const reason = await closed.json()
     assert.equal(reason.kind, 'engine-closed')
-    assert.match(reason.hint, /声音引擎接入口/)
+    assert.match(reason.hint, /声音工作台 → 声音来源/)
     assert.equal((await (await call('/v1/voices?engine=edge')).json()).total, 0)
     assert.ok(!(await (await call('/v1/voices')).json()).voices.some((v) => v.engine === 'edge'), '没勾选的 Edge 不列')
     assert.equal((await (await call('/v1/engines')).json()).engines.edge.open, false)
