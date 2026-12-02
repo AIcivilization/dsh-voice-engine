@@ -25,12 +25,5 @@
   { "id": "S21", "name": "音色查询试听", "group": "音色", "mode": "code", "needs": ["voices"], "milestone": "M1", "say": "看看有哪些粤语音色", "outputs": ["候选和样音"], "playbook": "S21.md", "eval": "看看有哪些女声音色" },
   { "id": "S22", "name": "用我的文案试音", "group": "音色", "mode": "code", "needs": ["voices", "dub"], "milestone": "M1", "say": "这几个音色读这句对比下", "outputs": ["对比音频"], "playbook": "S22.md", "eval": "用聆小璇和聆飞逸读这句对比下：今天天气真好" },
   { "id": "S23", "name": "按场景推荐音色", "group": "音色", "mode": "ai", "needs": ["voices"], "milestone": "M1", "say": "科技宣传片用哪个音色好", "outputs": ["3 个候选和理由"], "playbook": "S23.md", "eval": "科技宣传片用哪个音色好？" },
-  { "id": "S24", "name": "声音复刻", "group": "音色", "mode": "hybrid", "needs": ["voices", "official"], "milestone": "M4", "say": "用这段录音做我的专属音色", "playbook": "S24.md", "ready": true, "outputs": ["可用的音色"] },
-
-  { "id": "S25", "name": "扫描件转文字", "group": "文档与图像", "mode": "code", "needs": ["official"], "milestone": "M4", "say": "把这个扫描 PDF 转成文字", "outputs": ["Markdown 或文本"] },
-  { "id": "S26", "name": "公文校对", "group": "文档与图像", "mode": "code", "needs": ["official"], "milestone": "M4", "say": "校对这份文件", "outputs": ["错误清单"] },
-  { "id": "S27", "name": "文档翻译", "group": "文档与图像", "mode": "code", "needs": ["official"], "milestone": "M4", "say": "把这份文档翻成英文", "outputs": ["译文"] },
-  { "id": "S28", "name": "票据识别", "group": "文档与图像", "mode": "code", "needs": ["official"], "milestone": "M4", "say": "识别这些发票", "outputs": ["结构化数据"] },
-  { "id": "S29", "name": "合同审核", "group": "文档与图像", "mode": "ai", "needs": ["official"], "milestone": "M4", "say": "审一下这份合同的风险", "outputs": ["审核报告"] },
-  { "id": "S30", "name": "图片理解", "group": "文档与图像", "mode": "code", "needs": ["official"], "milestone": "M4", "say": "这张图里写了什么", "outputs": ["回答"] }
+  { "id": "S24", "name": "声音复刻", "group": "音色", "mode": "hybrid", "needs": ["voices", "official"], "milestone": "M4", "say": "用这段录音做我的专属音色", "playbook": "S24.md", "ready": true, "outputs": ["可用的音色"] }
 ]

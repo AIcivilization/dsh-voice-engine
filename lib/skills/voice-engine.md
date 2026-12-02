@@ -55,7 +55,7 @@ CEO说AI的API调[=diao4]用量翻了一倍。
 
 ## 场景
 
-产品有 30 个固定场景，用 `voice_scene` 操作：
+产品有 24 个固定场景，用 `voice_scene` 操作：
 
 - `action=list` 看清单和状态
 - `action=get`、`id=S13` 读某个场景的手册。**进入场景前先读手册**

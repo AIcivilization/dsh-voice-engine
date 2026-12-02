@@ -155,12 +155,12 @@ test('搜索：可用的排前面，方言和场景能查，没有编码的音�
   assert.equal(searchVoices({ status: 'denied' }).total, 0)
 })
 
-test('30 个场景：编号连续、分类数量和方案一致，M3 加提前做好的共 18 个可用', async () => {
+test('24 个场景：都和声音有关，编号连续，18 个可用', async () => {
   const scenes = listScenes()
-  assert.equal(scenes.length, 30)
-  assert.deepEqual(scenes.map((s) => s.id), Array.from({ length: 30 }, (_, i) => `S${String(i + 1).padStart(2, '0')}`))
+  assert.equal(scenes.length, 24)
+  assert.deepEqual(scenes.map((s) => s.id), Array.from({ length: 24 }, (_, i) => `S${String(i + 1).padStart(2, '0')}`))
   const count = (mode) => scenes.filter((s) => s.mode === mode).length
-  assert.deepEqual([count('代码'), count('混合'), count('AI')], [12, 9, 9])
+  assert.deepEqual([count('代码'), count('混合'), count('AI')], [7, 9, 8])
   assert.deepEqual(listScenes({ status: 'available' }).map((s) => s.id), ['S01', 'S02', 'S03', 'S05', 'S08', 'S09', 'S13', 'S14', 'S15', 'S16', 'S17', 'S18', 'S19', 'S20', 'S21', 'S22', 'S23', 'S24'])
   for (const scene of listScenes({ status: 'available' })) {
     assert.ok((await getScene(scene.id)).playbookText.length > 50, `${scene.id} 要有手册`)
@@ -170,7 +170,7 @@ test('30 个场景：编号连续、分类数量和方案一致，M3 加提前�
 })
 
 test('未做好的场景如实拒绝；AI 场景不能直接运行', async () => {
-  await assert.rejects(runScene('S25'), (e) => e.kind === 'planned' && /M4/.test(e.message))
+  await assert.rejects(runScene('S04'), (e) => e.kind === 'planned')
   await assert.rejects(runScene('S23'), /不能直接运行/)
   await assert.rejects(runScene('S99'), /没有这个场景/)
 })
