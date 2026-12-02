@@ -1,7 +1,7 @@
 // 输入框正上方的一条：AI 在声音工作台里干什么、交了什么。切到哪个页签都看得到。
 // 进度来自 AI 调 voice_studio 时服务端记下的（lib/activity.js），不读聊天记录。
 import { L, T, api, h, useEffect, useState } from '../core.js'
-import { openChatTab, openWorkInStudio } from './open.js'
+import { noteSession, openChatTab, openStudioTab, openWorkInStudio } from './open.js'
 
 const FAST_MS = 1200 // AI 正在干活时
 const SLOW_MS = 3000
@@ -14,6 +14,7 @@ export function StudioStrip(props) {
   const [state, setState] = useState({ focus: null, activity: null })
   const [hidden, setHidden] = useState('') // 用户关掉的那条进度
 
+  useEffect(() => noteSession(sessionId), [sessionId])
   useEffect(() => {
     if (!sessionId) return undefined
     let alive = true
@@ -23,6 +24,10 @@ export function StudioStrip(props) {
       let next = null
       if (!document.hidden) {
         next = await api('studioActivity', { sessionId }, 8000).catch(() => null)
+        // /voice-studio 发来的：等页签出来就切过去
+        if (alive && next?.open) {
+          for (let i = 0; i < 40 && alive && !openStudioTab(); i += 1) await new Promise((r) => setTimeout(r, 150))
+        }
         if (alive && next) setState((old) => (old.activity?.id === next.activity?.id && JSON.stringify(old.focus) === JSON.stringify(next.focus) ? old : next))
       }
       if (alive) timer = setTimeout(poll, next?.activity?.state === 'working' ? FAST_MS : SLOW_MS)

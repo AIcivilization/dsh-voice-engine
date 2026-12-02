@@ -12,7 +12,8 @@ export function composerFor(sessionId) {
 }
 export const draftOf = (input) => {
   try {
-    return String(input.snapshot?.draft ?? input.state?.get?.()?.draft ?? '').trim()
+    const d = input.snapshot?.draft ?? input.state?.get?.()?.draft ?? ''
+    return (typeof d === 'string' ? d : String(d?.text ?? '')).trim() // 草稿可能是 {text, references…}
   } catch {
     return ''
   }

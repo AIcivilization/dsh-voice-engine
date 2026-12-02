@@ -1,7 +1,10 @@
-// 「打开声音工作台」：放在右侧音色库顶上。
-// 工作台是对话标题下面的一个页签（「对话 | 声音工作台」）。DSH 不让插件从别处切换页签，这里替用户点那个页签；
-// 新对话还没内容时 DSH 不显示标题和页签，就告诉用户怎么做。
-import { L, S, T, h, useState } from '../core.js'
+// 「打开声音工作台」：左侧栏底部、空对话那一行、右侧音色库顶上都有这个按钮，都走 openStudioAnywhere。
+// 工作台是对话标题下面的一个页签（「对话 | 声音工作台」）。DSH 不让插件从别处切换页签，这里替用户点那个页签。
+// 空对话里 DSH 不显示页签：先替用户发一条 /voice-studio（宿主命令，不走模型、不花 token），对话有了内容页签就出来了。
+// 不在对话里（比如在插件页）：先点「新建会话」，再照上面做。
+import { sendToChat } from '../chat.js'
+import { L, S, T, h, useEffect, useState } from '../core.js'
+import { draftText } from './common.js'
 
 const LABELS = ['声音工作台', 'Voice Studio']
 const CHAT_LABELS = ['对话', 'Chat', 'Conversation']
@@ -37,14 +40,127 @@ export function openWorkInStudio(work, proposal = null) {
   return ok
 }
 
+// —— 屏幕上的对话：输入框上方的状态条挂上时登记（每个对话都有一条，空对话也有） ——
+const mounted = []
+export function noteSession(sessionId) {
+  if (!sessionId) return () => {}
+  const entry = { sessionId }
+  mounted.push(entry)
+  return () => {
+    const i = mounted.indexOf(entry)
+    if (i >= 0) mounted.splice(i, 1)
+  }
+}
+const currentSession = () => mounted[mounted.length - 1]?.sessionId ?? ''
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+async function until(fn, tries = 30, ms = 150) {
+  for (let i = 0; i < tries; i += 1) {
+    const v = fn()
+    if (v) return v
+    await wait(ms)
+  }
+  return null
+}
+
+function clickNewSession() {
+  try {
+    const btn = [...document.querySelectorAll('button')].find((b) => ['新建会话', '新会话', 'New session', 'New Session'].includes((b.getAttribute('aria-label') || b.textContent || '').trim()))
+    if (!btn) return false
+    btn.click()
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * 从哪儿都能打开工作台。
+ * @returns {'tab'|'pending'|'draft'|'none'} tab 已切过去；pending 命令发了、页签还没出来（状态条稍后会切）；
+ *   draft 空对话的输入框里有没发的话，没动它；none 找不到对话
+ */
+export async function openStudioAnywhere(hint = '') {
+  if (openStudioTab()) return 'tab'
+  let sessionId = hint || currentSession()
+  if (!sessionId) {
+    if (!clickNewSession()) return 'none'
+    sessionId = await until(currentSession)
+    if (!sessionId) return 'none'
+  }
+  // 空对话：DSH 要真有一条消息才出页签（命令不算）。发一句「打开声音工作台」，AI 只回一句（系统提示里说好了）
+  const sent = await sendOpenPhrase(sessionId)
+  if (sent !== 'sent') return sent === 'draft' ? 'draft' : 'none'
+  return (await until(openStudioTab, 80)) ? 'tab' : 'pending'
+}
+
+// 空对话那一行的按钮拿得到 DSH 给的 inputActions，优先用它
+const inputsBySession = new Map()
+async function sendOpenPhrase(sessionId) {
+  const text = L('打开声音工作台', '打开声音工作台') // 系统提示认这句中文，界面英文时也发它
+  const actions = inputsBySession.get(sessionId)
+  if (actions?.setDraft && actions?.submit) {
+    const draft = String(actions.draft?.() ?? '').trim()
+    if (draft) return 'draft'
+    actions.setDraft(text)
+    await wait(80)
+    actions.submit()
+    return 'sent'
+  }
+  return sendToChat(sessionId, text)
+}
+
+export const OPEN_NOTE = {
+  draft: () => L('这个对话的输入框里有没发的话：先发出去或清空，再点一次。', 'The chat box has unsent text: send or clear it, then try again.'),
+  none: () => L('没找到对话：先新建一个对话，再点一次。', 'No conversation found: start one, then try again.'),
+}
+
+/** 左侧栏底部、「设置」旁边：随时能点 */
+export function StudioFooterButton(props) {
+  const wide = props?.wide !== false
+  const [note, setNote] = useState('')
+  const open = async () => {
+    const r = await openStudioAnywhere()
+    setNote(OPEN_NOTE[r]?.() ?? '')
+    if (OPEN_NOTE[r]) setTimeout(() => setNote(''), 5000)
+  }
+  return h('div', { 'data-studio-footer': '', style: { position: 'relative' } },
+    h('button', { type: 'button', onClick: open, title: L('声音工作台', 'Voice Studio'), 'aria-label': L('声音工作台', 'Voice Studio'),
+      style: { display: 'flex', alignItems: 'center', gap: 8, width: '100%', height: 32, padding: wide ? '0 10px' : 0, justifyContent: wide ? 'flex-start' : 'center', border: 'none', borderRadius: 8, background: 'transparent', color: T.text, fontSize: 13.5, cursor: 'pointer' } },
+      h('span', { 'aria-hidden': true, style: { fontSize: 15 } }, '🎙'),
+      wide ? h('span', null, L('声音工作台', 'Voice Studio')) : null),
+    note ? h('div', { role: 'status', style: { position: 'absolute', bottom: 36, left: 0, width: 220, zIndex: 20, padding: '8px 10px', borderRadius: 8, background: T.layer, border: `0.5px solid ${T.border}`, color: T.text, fontSize: 12, lineHeight: 1.5 } }, note) : null)
+}
+
+/** 新对话那一行（选工作区、模式的旁边）：空对话里就能进工作台。空对话没有状态条，这里登记这个对话 */
+export function HeroStudioButton(props) {
+  const sessionId = String(props?.sessionId ?? props?.session?.sessionId ?? '')
+  const [note, setNote] = useState('')
+  const draft = props?.useInput ? props.useInput((st) => st?.draft ?? '') : ''
+  useEffect(() => noteSession(sessionId), [sessionId])
+  useEffect(() => {
+    if (!sessionId || !props?.inputActions) return undefined
+    inputsBySession.set(sessionId, { setDraft: props.inputActions.setDraft, submit: props.inputActions.submit, draft: () => draftText(draft) })
+    return () => inputsBySession.delete(sessionId)
+  }, [sessionId, props?.inputActions, draft])
+  const open = async () => {
+    const r = await openStudioAnywhere(sessionId)
+    setNote(OPEN_NOTE[r]?.() ?? '')
+  }
+  return h('span', { 'data-studio-hero': '', style: { display: 'inline-flex', alignItems: 'center', gap: 6 } },
+    h('button', { type: 'button', onClick: open, title: note || L('打开声音工作台', 'Open the Voice Studio'), style: { ...S.button, height: 26, fontSize: 12, borderRadius: 13, display: 'inline-flex', alignItems: 'center', gap: 4 } }, '🎙 ', L('声音工作台', 'Voice Studio')),
+    note ? h('span', { style: { fontSize: 11.5, color: T.secondary } }, note) : null)
+}
+
+/** 右侧音色库顶上 */
 export function StudioLauncher() {
-  const [hint, setHint] = useState(false)
-  const open = () => setHint(!openStudioTab())
+  const [note, setNote] = useState('')
+  const open = async () => {
+    const r = await openStudioAnywhere()
+    setNote(OPEN_NOTE[r]?.() ?? '')
+  }
   return h('div', { 'data-studio-launcher': '', style: { marginBottom: 12 } },
     h('button', { type: 'button', onClick: open, style: { ...S.primary, width: '100%', height: 34, fontSize: 13.5 } }, L('打开声音工作台 →', 'Open Voice Studio →')),
     h('div', { style: { fontSize: 11.5, color: T.secondary, marginTop: 5, lineHeight: 1.5 } },
       L('配音、有声书、按字幕配音、加背景音乐都在工作台里做，AI 帮你改。', 'Dubbing, audiobooks, subtitle timing and music, edited with the AI.')),
-    hint ? h('div', { style: { ...S.muted, marginTop: 6, padding: '8px 10px', borderRadius: 8, background: T.layer, color: T.text } },
-      L('工作台是对话标题下面的「声音工作台」页签。新对话还没有内容时 DSH 不显示这一行：在这个对话里先发一句话（比如「打开声音工作台」），或者打开一个已有内容的对话，再点这个按钮。',
-        'The studio is the "Voice Studio" tab under the conversation title. DSH hides that row in an empty conversation: send a message first, or open a conversation that has messages, then press this button again.')) : null)
+    note ? h('div', { style: { ...S.muted, marginTop: 6, padding: '8px 10px', borderRadius: 8, background: T.layer, color: T.text } }, note) : null)
 }

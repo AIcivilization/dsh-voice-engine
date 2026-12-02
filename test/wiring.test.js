@@ -55,7 +55,7 @@ test('插件接线：工具、拦截、规则、skill、命令、接口都注册
   assert.equal(r.skills[0].name, 'voice-engine')
   assert.equal(r.skills[0].source, 'runtime', '漏了 source，模型一读就报错')
   assert.ok(r.skills[0].content.includes('[=拼音]'))
-  assert.deepEqual(r.commands.map((c) => c.name).sort(), ['voice-allow', 'voice-batch', 'voice-default', 'voice-doctor', 'voice-help', 'voice-list', 'voice-listen', 'voice-say', 'voice-try'])
+  assert.deepEqual(r.commands.map((c) => c.name).sort(), ['voice-allow', 'voice-batch', 'voice-default', 'voice-doctor', 'voice-help', 'voice-list', 'voice-listen', 'voice-say', 'voice-studio', 'voice-try'])
   assert.deepEqual(r.routes.map((x) => x.path), ['/api/dsh-voice-engine', '/api/dsh-voice-engine.audio'])
   const parts = partsSnapshot()
   for (const part of ['tools', 'guard', 'prompt', 'skill', 'commands', 'routes']) assert.ok(parts[part]?.ok, part)
@@ -311,11 +311,17 @@ test('命令：带参数的都声明了 input；批量先出计划，加 --yes �
   const synth = fakeSynth()
   const commands = {}
   const dispose = registerCommands({ commands: { register: (d) => { commands[d.name] = d; return () => {} } } }, { env, synth })
-  assert.equal(dispose.count, 9)
+  assert.equal(dispose.count, 10)
   for (const name of ['voice-list', 'voice-say', 'voice-try', 'voice-batch', 'voice-listen', 'voice-allow']) assert.ok(commands[name].input, `${name} 不声明 input，带参数时整句会交给模型`)
   const invocation = (rawInput) => ({ rawInput, agent: { session: { id: 's1', header: { cwd } } } })
 
   assert.match((await commands['voice-help'].handler()).text, /voice-say/)
+  // /voice-studio：不走模型；界面轮询时取走一次切页签的请求
+  assert.equal(commands['voice-studio'].input, undefined, '不带参数')
+  assert.match((await commands['voice-studio'].handler(invocation(''))).text, /声音工作台|Voice Studio/)
+  const { takeStudioOpen } = await import('../lib/activity.js')
+  assert.equal(takeStudioOpen('s1'), true)
+  assert.equal(takeStudioOpen('s1'), false)
   assert.match((await commands['voice-list'].handler(invocation('旁白'))).text, /旁白/)
   assert.match((await commands['voice-say'].handler(invocation('你好'))).text, /已生成|Saved/)
   assert.equal((await commands['voice-say'].handler(invocation(''))).kind, 'error')
@@ -345,7 +351,7 @@ test('界面代码能加载，注册插槽（音色候选条、工作台状态�
   assert.deepEqual([...client.inject], ['slots'])
   const slots = []
   client.apply({ slots: { inject: (name, fn) => { fn(); slots.push(name) }, register: () => () => {} } })
-  assert.deepEqual(slots.sort(), ['conversation.composer.dock', 'conversation.input.dock', 'conversation.view', 'settings.section'])
+  assert.deepEqual(slots.sort(), ['conversation.composer.dock', 'conversation.hero.options', 'conversation.input.dock', 'conversation.view', 'settings.section', 'sidebar.footer.action'])
   assert.doesNotThrow(() => client.apply({ slots: { inject: () => { throw new Error('boom') } } }))
 })
 

@@ -6,8 +6,11 @@ import { copyText } from '../settings/common.js'
  * 「添加到对话」：把一段说明接到输入框里已有的话后面，切回聊天页，不自动发送。
  * 不在 DSH 对话页里（拿不到输入框）就复制到剪贴板。
  */
+/** DSH 的草稿可能是字符串，也可能是 {text, references…} */
+export const draftText = (d) => (typeof d === 'string' ? d : String(d?.text ?? ''))
+
 export function useAddToChat(props) {
-  const draft = props.useInput ? props.useInput((s) => s?.draft ?? '') : ''
+  const draft = draftText(props.useInput ? props.useInput((s) => s?.draft ?? '') : '')
   const [note, setNote] = useState('')
   const add = async (text) => {
     if (props.inputActions?.setDraft) {
@@ -45,11 +48,11 @@ export const Message = ({ error, notice }) => h('div', null,
  * 返回 'draft' 放进了输入框；'copied' 不在对话页，复制了；'failed'
  */
 export function useAskAI(props) {
-  const draft = props.useInput ? props.useInput((s) => s?.draft ?? '') : ''
+  const draft = draftText(props.useInput ? props.useInput((s) => s?.draft ?? '') : '')
   return async (text) => {
     const actions = props.inputActions
     if (!actions?.setDraft) return (await copyText(text)) ? 'copied' : 'failed'
-    const old = typeof draft === 'string' ? draft : ''
+    const old = draft
     actions.setDraft(old.trim() ? `${old.trimEnd()}\n\n${text}` : text)
     focusComposer()
     return 'draft'

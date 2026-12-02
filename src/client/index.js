@@ -6,6 +6,7 @@ import { PickerDock } from './picker.js'
 import { SettingsSection } from './settings/index.js'
 import { STUDIO_ID, StudioView } from './studio/index.js'
 import { StudioStrip } from './studio/strip.js'
+import { HeroStudioButton, StudioFooterButton } from './studio/open.js'
 
 // —— 挂载 ——
 const name = 'dsh-voice-engine-client'
@@ -72,6 +73,19 @@ function apply(ctx) {
       ctx.slots.register({ name: 'conversation.composer.dock', id: 'dsh-voice-engine', order: 45 }, PickerDock))
   } catch (error) {
     console.warn('[dsh-voice-engine] 音色候选条注册失败', error)
+  }
+  // 工作台入口：左侧栏底部「设置」旁边，空对话那一行
+  try {
+    ctx.slots.inject('sidebar.footer.action', () =>
+      ctx.slots.register({ name: 'sidebar.footer.action', id: 'dsh-voice-engine/studio', order: 40 }, StudioFooterButton))
+  } catch (error) {
+    console.warn('[dsh-voice-engine] 左侧栏入口注册失败', error)
+  }
+  try {
+    ctx.slots.inject('conversation.hero.options', () =>
+      ctx.slots.register({ name: 'conversation.hero.options', id: 'dsh-voice-engine/studio', order: 40 }, HeroStudioButton))
+  } catch (error) {
+    console.warn('[dsh-voice-engine] 新对话入口注册失败', error)
   }
   // 输入框上方：AI 在工作台里干什么（切到哪个页签都看得到）
   try {
