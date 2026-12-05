@@ -1,6 +1,6 @@
 {
   "name": "dsh-voice-engine",
-  "version": "0.9.2",
+  "version": "0.9.3",
   "description": "AI 驱动的声音工作台：说要什么，AI 交改动单，你试听、挑方案、拍板。配音、按角色配音的有声书、按字幕时间重新配音、加背景音乐和音效、克隆声音、转写、实时发音；讯飞、Edge、本机 Ming、小米 MiMo、DeepSeek 等免费和收费的声音任选，也给别的软件用。 · AI-driven voice studio: say what you want, the AI proposes changes, you listen, pick and approve. Dubbing, audiobooks with a voice per character, re-voicing on subtitle timing, background music and sound effects, cloned voices, transcription and real-time speech, from free and paid voice sources, shared with other apps.",
   "keywords": [
     "dsh-plugin",
