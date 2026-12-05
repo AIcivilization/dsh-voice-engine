@@ -93,7 +93,9 @@ export function StudioView(props) {
         background: nav === item.id ? T.layer : 'transparent', color: nav === item.id ? T.text : T.secondary, fontWeight: nav === item.id ? 600 : 400 } },
       h('span', { 'aria-hidden': true, style: { fontSize: 14 } }, item.icon),
       working ? null : h('span', null, item.label))))
-  return h('div', { 'data-studio': '', style: { height: '100%', overflowY: 'auto', boxSizing: 'border-box', padding: '14px 16px', color: T.text, fontSize: 13 } },
+  // data-conversation-composer-overlay：告诉 DSH 这个页签自己滚动（同「轨迹」「统计」）。DSH 就把输入框浮在上面，
+  // 并用 --dsh-composer-height 告诉我们输入框现在多高：底部留出这么多，内容不会压在输入框底下
+  return h('div', { 'data-studio': '', 'data-conversation-composer-overlay': '', style: { height: '100%', overflowY: 'auto', boxSizing: 'border-box', padding: '14px 16px calc(var(--dsh-composer-height, 152px) + 24px)', color: T.text, fontSize: 13 } },
     h('div', { style: { display: 'flex', gap: 14, maxWidth: 1320, margin: '0 auto' } },
       rail,
       h('div', { style: { flex: 1, minWidth: 0 } },

@@ -272,7 +272,7 @@ export function WorkPage(props) {
   }
   const scriptPane = h('div', { 'data-work-script': '', style: { border: `0.5px solid ${T.border}`, borderRadius: 10, overflow: 'hidden' } },
     filterBar,
-    h('div', { style: { maxHeight: 'calc(100vh - 250px)', minHeight: 280, overflowY: 'auto' } }, shown.length ? shown.map(row) : h('div', { style: { ...S.muted, padding: 12 } }, L('没有符合的句子', 'No matching lines'))))
+    h('div', { style: { maxHeight: 'calc(100vh - 230px - var(--dsh-composer-height, 152px))', minHeight: 280, overflowY: 'auto' } }, shown.length ? shown.map(row) : h('div', { style: { ...S.muted, padding: 12 } }, L('没有符合的句子', 'No matching lines'))))
 
   // —— 右边：说、改动单、历史 ——
   const selChip = selected.length

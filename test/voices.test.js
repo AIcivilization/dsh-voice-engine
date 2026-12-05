@@ -209,7 +209,7 @@ test('命令：/voice-list 打开音色库；/voice-default 设和查，不花�
 
 test('界面代码：对比、选用、费用提示都在，打开音色库切到工作台的「音色」页', async () => {
   const code = await readFile(new URL('../lib/client.js', import.meta.url), 'utf8')
-  for (const marker of ['trialPlan', 'setDefault', 'voiceMeta', 'CompareList', 'data-voice-compare', 'x-xfyun-charged', "openStudioAt(\"voices\")"]) {
+  for (const marker of ['trialPlan', 'setDefault', 'voiceMeta', 'CompareList', 'data-voice-compare', 'x-xfyun-charged', "openStudioAt(\"voices\")", 'data-conversation-composer-overlay', '--dsh-composer-height']) {
     assert.ok(code.includes(marker), marker)
   }
 })
