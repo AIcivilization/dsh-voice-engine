@@ -38,6 +38,7 @@ dsh plugin --profile desktop add dsh-voice-engine
 |---|---|
 | Edge | 要联网。在「Edge：安装」卡片（或音色库 Edge 一栏）点「安装」，几十秒 |
 | Ming | 在本机合成、不联网，只支持 Apple 芯片、macOS 14 以上的 Mac。在「Ming：安装」卡片点「下载安装」：约 1.6 GB 的声音模型加约 450 MB 的程序，显示进度，可以取消，下次接着下；不要了点「删掉」释放空间 |
+| VoiceStudio | 在本机合成、不联网，支持很多种语言。先自己装 [VoiceStudio](https://github.com/debpalash/VoiceStudio/releases/latest)，打开一次完成设置、下载模型，再到「VoiceStudio：安装和启动」卡片勾选。之后用到时声音引擎在后台启动它（不弹窗口，空闲 10 分钟自己退出），你在 VoiceStudio 里克隆、设计的声音也能直接用。默认模型只能非商用 |
 | 小米 MiMo | 官方标的是限时免费。点卡片上的链接，用小米账号新建一个 API Key 填进来 |
 
 **收费**（扣你自己账号的额度）
@@ -202,7 +203,7 @@ curl -s "$URL/v1/speak" -H "Authorization: Bearer $TOKEN" -H 'content-type: appl
 ## 隐私和费用
 
 - 密钥只保存在本机（`~/.dsh/dsh-voice-engine/`，权限 600），不会发给模型和浏览器；接口也不会返回密钥。
-- 用云端来源时，要合成的文字会发给那一家；用本机 Ming、Kokoro 时不出这台电脑。
+- 用云端来源时，要合成的文字会发给那一家；用本机 Ming、VoiceStudio、Kokoro 时不出这台电脑。
 - 收费来源一次超过 2000 字先问你，阈值可以在设置页改。
 - 合成过的内容有本地缓存，不重复扣费。
 - 设置页显示的字数是本机统计，不是各家账户的余额。

@@ -337,3 +337,50 @@ export function InstallCard({ provider, open, onToggle, onStatus }) {
       info.error ? h('div', { style: { ...S.muted, color: T.danger, marginTop: 8 } }, info.error) : null) : null,
     error ? h('div', { style: { ...S.muted, color: T.danger, marginTop: 8 } }, error) : null)
 }
+
+/**
+ * VoiceStudio：用户自己装的本机声音程序。没装给下载链接；装了没设置给「打开 VoiceStudio」；
+ * 装好了说明「用到时自动在后台启动」，也能现在启动、刷新它里面的声音。
+ */
+export function VoiceStudioCard({ provider, open, onToggle, onStatus }) {
+  const [data, setData] = useState(null)
+  const [busy, setBusy] = useState('')
+  const [error, setError] = useState('')
+  const call = async (what, timeout = 30000) => {
+    setBusy(what || 'load')
+    setError('')
+    try {
+      const r = await api('voiceStudio', { do: what }, timeout)
+      setData(r)
+      if (what) onStatus()
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setBusy('')
+    }
+  }
+  useEffect(() => { call('') }, [])
+  const info = data?.info ?? {}
+  const summary = !data ? '' : !info.installed ? L('还没装', 'Not installed') : info.setupRequired ? L('还没完成设置', 'Setup not finished') : info.running ? L(`运行中${info.voices ? ` · ${info.voices} 个自己的声音` : ''}`, 'Running') : L('装好了，用到时自动启动', 'Installed, starts when needed')
+  const link = (url, label) => h('a', { href: url, target: '_blank', rel: 'noopener noreferrer', style: { color: T.accent, fontSize: 12.5, textDecoration: 'underline' } }, `${label} ↗`)
+  return h('div', { 'data-voice-card': 'voicestudio', style: S.card },
+    h(CardHead, { title: L('VoiceStudio：安装和启动', 'VoiceStudio: install and start'), open, onToggle, summary: `${provider.on ? '' : L('没勾选 · ', 'not ticked · ')}${summary}`, summaryColor: info.installed && !info.setupRequired ? T.ok : T.secondary }),
+    open && data ? h('div', { style: { marginTop: 10 } },
+      h('div', { style: { ...S.muted, marginBottom: 8, lineHeight: 1.6 } }, info.about),
+      !info.installed ? h('div', null,
+        h('div', { style: { fontSize: 12.5, lineHeight: 1.7, marginBottom: 8 } },
+          L('1. 下载安装 VoiceStudio；2. 打开一次，完成设置、下载模型；3. 回到这里勾选 VoiceStudio。', '1. Download and install VoiceStudio. 2. Open it once to finish setup and download a model. 3. Tick VoiceStudio here.')),
+        h('div', { style: { display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' } },
+          link(info.downloadUrl, L('下载 VoiceStudio', 'Download VoiceStudio')), link(info.homeUrl, L('官网', 'Website')),
+          h('button', { type: 'button', onClick: () => call('refresh'), disabled: Boolean(busy), style: S.button }, busy === 'refresh' ? L('检查中…', 'Checking…') : L('装好了，再检查一次', 'Installed — check again'))))
+        : h('div', null,
+          info.setupRequired ? h('div', { style: { fontSize: 12.5, marginBottom: 8 } }, L('VoiceStudio 还没完成设置：打开它一次，按提示下载模型。', 'VoiceStudio has not finished setup: open it once and download a model.')) : null,
+          info.running ? h('div', { style: { fontSize: 12.5, color: T.ok, marginBottom: 8 } }, L(`运行中${info.version ? `（版本 ${info.version}）` : ''}，地址 ${info.url}`, `Running at ${info.url}`)) : null,
+          h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap' } },
+            !info.running && !info.setupRequired ? h('button', { type: 'button', 'data-voicestudio-start': '', onClick: () => call('start', 200000), disabled: Boolean(busy), style: S.primary }, busy === 'start' ? L('启动中…（第一次要加载模型）', 'Starting…') : L('现在在后台启动', 'Start in the background')) : null,
+            h('button', { type: 'button', onClick: () => call('open'), disabled: Boolean(busy), style: S.button }, L('打开 VoiceStudio 窗口', 'Open VoiceStudio')),
+            info.running ? h('button', { type: 'button', onClick: () => call('refresh'), disabled: Boolean(busy), style: S.button }, busy === 'refresh' ? L('刷新中…', 'Refreshing…') : L('刷新它里面的声音', 'Refresh its voices')) : null),
+          h('div', { style: { ...S.muted, marginTop: 8 } }, L('在 VoiceStudio 里克隆、设计的声音，会出现在「音色」页的 VoiceStudio 一栏。', 'Voices you clone or design in VoiceStudio show up under VoiceStudio on the Voices page.'))),
+      h('div', { style: { ...S.muted, marginTop: 10, fontSize: 11.5 } }, info.license)) : null,
+    error ? h('div', { style: { ...S.muted, color: T.danger, marginTop: 8, whiteSpace: 'pre-wrap' } }, error) : null)
+}

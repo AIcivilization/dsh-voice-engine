@@ -3,7 +3,7 @@ import { library } from '../chat.js'
 import { L, S, T, api, h, sourceListeners, useCallback, useEffect, useState } from '../core.js'
 import { useCardOpen } from './common.js'
 import { OpenStudioButton } from '../studio/open.js'
-import { CredentialsCard, EngineCard, InstallCard } from './sources.js'
+import { CredentialsCard, EngineCard, InstallCard, VoiceStudioCard } from './sources.js'
 
 /** 声音来源：开关各家、登录和 Key、下载本机的、收费确认阈值；最后是「可以这样说」 */
 export function SourcesPage() {
@@ -49,6 +49,7 @@ export function SourcesPage() {
       const key = p.id === 'xfyun' ? 'creds' : `creds-${p.id}`
       return h(CredentialsCard, { key: p.id, provider: p, setup, open: cards[key] ?? fallback, onToggle: () => toggleCard(key, fallback), onStatus })
     }),
+    (status?.providers ?? []).filter((p) => p.setup?.type === 'voicestudio').map((p) => h(VoiceStudioCard, { key: p.id, provider: p, open: cards[`vs-${p.id}`] ?? p.on, onToggle: () => toggleCard(`vs-${p.id}`, p.on), onStatus })),
     installs.map((p) => h(InstallCard, { key: p.id, provider: p, open: cards[`install-${p.id}`] ?? (p.on && !p.ready), onToggle: () => toggleCard(`install-${p.id}`, p.on && !p.ready), onStatus })),
     error ? h('div', { style: { ...S.muted, color: T.danger, marginBottom: 8 } }, error) : null,
 
