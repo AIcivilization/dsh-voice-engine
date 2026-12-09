@@ -58,9 +58,9 @@ test('语速换算：讯飞 0–100，1 倍是 50', () => {
   assert.deepEqual([xfyunSpeed(1), xfyunSpeed(2), xfyunSpeed(0.5), xfyunSpeed(3)], [50, 100, 25, 100])
 })
 
-test('音色列表：Edge 28 个、Ming 13 个，字段和讯飞一致，能按语种和声线筛', async () => {
+test('音色列表：Edge 58 个（中英粤 28 个，另外 15 种外语各一男一女）、Ming 13 个，字段和讯飞一致，能按语种和声线筛', async () => {
   const { env } = await setup()
-  assert.equal(searchOtherVoices({ engine: 'edge' }, env).total, 28)
+  assert.equal(searchOtherVoices({ engine: 'edge' }, env).total, 58)
   assert.equal(searchOtherVoices({ engine: 'ming' }, env).total, 13)
   const yue = searchOtherVoices({ lang: 'yue' }, env).voices
   assert.ok(yue.length === 3 && yue.every((v) => v.code.startsWith('edge:')))
@@ -370,7 +370,7 @@ test('给别的 DSH 插件的服务：能合成、能查音色；讯飞默认不
   const svc = createVoiceService(deps)
   const r = await svc.speak('你好', { voice: '晓晓' })
   assert.equal(r.engine, 'edge')
-  assert.equal(svc.voices({ engine: 'edge' }).total, 28)
+  assert.equal(svc.voices({ engine: 'edge' }).total, 58)
   assert.equal(svc.engines().xfyun.open, false)
   await assert.rejects(svc.speak('你好', { voice: '聆飞瀚' }), (e) => e.kind === 'xfyun-closed')
   await updateSettings({ engineAllowXfyun: true }, env)

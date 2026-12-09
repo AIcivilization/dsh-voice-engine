@@ -1,5 +1,5 @@
 // 声音工作台：对话上方的一个页签（conversation.view）。声音引擎的所有界面都在这里，左边一条导航：
-//   作品（首页、作品页）· 音色（音色库）· 克隆声音 · 声音来源（开通、登录、Key、下载）· 对外接口
+//   作品（首页、作品页）· 转写（声音转文字）· 翻译（任何语言 → 另一种语言的声音）· 音色（音色库）· 克隆声音 · 声音来源（开通、登录、Key、下载）· 对外接口
 // 跟 AI 说话只用 DSH 原生输入框；工作台负责放素材、看、听、选句子、收改动单。
 import { VoiceLibrary } from '../library.js'
 import { L, T, api, h, useEffect, useState } from '../core.js'
@@ -9,13 +9,16 @@ import { SourcesPage } from '../settings/index.js'
 import { OutletCard } from '../settings/outlet.js'
 import { HomePage } from './home.js'
 import { OPEN_EVENT, takePendingOpen } from './open.js'
-import { TranscriptView } from './listen.js'
+import { ListenPage, TranscriptView } from './listen.js'
+import { TranslatePage } from './translate.js'
 import { WorkPage } from './work.js'
 
 export const STUDIO_ID = 'dsh-voice-engine/studio'
 
 const NAV = () => [
   { id: 'works', icon: '🎬', label: L('作品', 'Work') },
+  { id: 'listen', icon: '📝', label: L('转写', 'Transcribe') },
+  { id: 'translate', icon: '🌐', label: L('翻译', 'Translate') },
   { id: 'voices', icon: '🎧', label: L('音色', 'Voices') },
   { id: 'clone', icon: '🧬', label: L('克隆声音', 'Cloned voices') },
   { id: 'sources', icon: '🔌', label: L('声音来源', 'Sources') },
@@ -79,7 +82,9 @@ export function StudioView(props) {
   const worksPage = !open ? h(HomePage, { ...props, onOpen, version })
     : open.kind === 'transcript' ? h(TranscriptView, { ...props, id: open.id, onBack: back, onOpen })
       : h(WorkPage, { ...props, key: open.id, id: open.id, initialSelected: open.selected, initialChapter: open.chapter, onBack: back })
-  const page = nav === 'voices' ? h(VoiceLibrary, props)
+  const page = nav === 'listen' ? h(ListenPage, props)
+    : nav === 'translate' ? h(TranslatePage, { ...props, onOpen })
+    : nav === 'voices' ? h(VoiceLibrary, props)
     : nav === 'clone' ? h('div', { style: { maxWidth: 760 } }, h(MyVoicesCard, { open: true, onToggle: () => {} }))
       : nav === 'sources' ? h(SourcesPage)
         : nav === 'outlet' ? h('div', { style: { maxWidth: 760 } }, h(OutletCard, { open: true, onToggle: () => {} }))

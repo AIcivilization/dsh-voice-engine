@@ -9,12 +9,25 @@ export async function loadVoices(force = false) {
   return cache
 }
 
+// 试听用这种语言说一句；中文用界面的试听句
+const TRY_BY_LANG = {
+  en: 'Hello, this is my voice.', yue: '你好，呢個係我嘅聲音。', ja: 'こんにちは、これは私の声です。', ko: '안녕하세요, 제 목소리입니다.',
+  fr: 'Bonjour, voici ma voix.', de: 'Hallo, das ist meine Stimme.', es: 'Hola, esta es mi voz.', ru: 'Здравствуйте, это мой голос.',
+  pt: 'Olá, esta é a minha voz.', it: 'Ciao, questa è la mia voce.', vi: 'Xin chào, đây là giọng nói của tôi.', th: 'สวัสดี นี่คือเสียงของฉัน',
+  id: 'Halo, ini suara saya.', ar: 'مرحبا، هذا صوتي.', hi: 'नमस्ते, यह मेरी आवाज़ है।', tr: 'Merhaba, bu benim sesim.',
+}
+const tryTextFor = (lang) => TRY_BY_LANG[lang] ?? TRY_TEXT()
+
 const genderOf = (g) => (g === 'male' ? L('男', 'M') : g === 'female' ? L('女', 'F') : g === 'child' ? L('童', 'Kid') : '')
 
-/** value 是音色编号；onChange(code, voice, provider)。给了 emptyLabel 就多一项「不指定」（值是空），也不自动填默认音色 */
-export function VoicePicker({ value, onChange, compact, emptyLabel }) {
+/**
+ * value 是音色编号；onChange(code, voice, provider)。给了 emptyLabel 就多一项「不指定」（值是空），也不自动填默认音色。
+ * 给了 lang 就只列说这种语言的声音（翻译配音用），没有这种语言的来源不列
+ */
+export function VoicePicker({ value, onChange, compact, emptyLabel, lang }) {
   usePlayer()
-  const [data, setData] = useState(null)
+  const [raw, setData] = useState(null)
+  const data = raw && lang ? { ...raw, providers: raw.providers.map((p) => ({ ...p, voices: p.voices.filter((v) => v.lang === lang) })).filter((p) => p.voices.length) } : raw
   const [error, setError] = useState('')
   const [providerId, setProviderId] = useState('')
   useEffect(() => {
@@ -26,6 +39,7 @@ export function VoicePicker({ value, onChange, compact, emptyLabel }) {
   }, [])
   if (error) return h('div', { style: { ...S.muted, color: T.danger } }, error)
   if (!data) return h('div', { style: S.muted }, L('读取声音…', 'Loading voices…'))
+  if (lang && !data.providers.length) return h('div', { style: { ...S.muted, color: T.danger } }, L('勾选的声音来源里没有说这种语言的声音：到「声音来源」勾选 Edge（免费，有十几种外语）', 'No ticked source speaks this language: tick Edge under Sources'))
   const owner = data.providers.find((p) => p.voices.some((v) => v.code === value))
   const current = providerId || owner?.id || data.providers[0]?.id
   const provider = data.providers.find((p) => p.id === current)
@@ -35,7 +49,7 @@ export function VoicePicker({ value, onChange, compact, emptyLabel }) {
   const tryIt = () => {
     if (!voice) return
     // 讯飞有免费样音的放样音；别家合成一句试听用的话
-    play(tryKey, provider.id === 'xfyun' && voice.hasSample !== false ? { code: voice.code } : { code: voice.code, text: TRY_TEXT() }).catch(() => {})
+    play(tryKey, provider.id === 'xfyun' && voice.hasSample !== false ? { code: voice.code } : { code: voice.code, text: tryTextFor(voice.lang) }).catch(() => {})
   }
   return h('div', { 'data-studio-picker': '', style: { display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' } },
     h('select', { 'aria-label': L('来源', 'Source'), value: current, onChange: (e) => { setProviderId(e.target.value); const p = data.providers.find((x) => x.id === e.target.value); if (p?.voices[0]) onChange?.(p.voices[0].code, p.voices[0], p) }, style: select },
