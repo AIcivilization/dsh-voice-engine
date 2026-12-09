@@ -1,6 +1,6 @@
 {
   "name": "dsh-voice-engine",
-  "version": "0.9.4",
+  "version": "0.9.5",
   "description": "AI 驱动的声音工作台，四大功能：文字转声音（配音、有声书、按字幕时间配音、背景音乐、克隆声音）、声音转文字（本机免费转写）、任何语言翻译成语音（按原句时间配外语）、给别的产品当声音引擎。讯飞、Edge、本机 Ming、VoiceStudio、小米 MiMo、DeepSeek 等免费和收费的声音任选。 · AI-driven voice studio with four jobs: text to speech (dubbing, audiobooks, subtitle-timed re-voicing, music, cloned voices), speech to text (free on-device transcription), translation into speech in any language on the original timing, and a voice engine for other apps. Free and paid voice sources of your choice.",
   "keywords": [
     "dsh-plugin",
