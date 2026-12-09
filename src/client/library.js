@@ -107,6 +107,7 @@ export function VoiceLibrary(props) {
   const [limit, setLimit] = useState(PAGE)
   const [result, setResult] = useState(null)
   const [others, setOthers] = useState({})
+  const [clones, setClones] = useState(null) // 克隆的声音：单独一栏，标明是哪家克隆的
   const [meta, setMeta] = useState(null)
   const [open, setOpen] = useState(loadOpen)
   const [compare, setCompare] = useState([])
@@ -135,6 +136,7 @@ export function VoiceLibrary(props) {
   }, [refresh])
   useEffect(() => {
     api('voiceMeta').then(setMeta).catch((e) => setError(e.message))
+    api('clonedVoices').then((r) => setClones(r.voices)).catch(() => setClones([]))
   }, [version])
   // 有自己音色目录的那家（讯飞：语种、授权、样音、试遍）单独一栏带筛选；其他各家一栏一个列表
   const list = meta?.providers ?? []
@@ -155,7 +157,7 @@ export function VoiceLibrary(props) {
       })
       // 其他各家：只按名字和声线查
       const ids = plainIds()
-      Promise.all(ids.map((provider) => api('voices', { provider, query, gender }).catch(() => null))).then((lists) => {
+      Promise.all(ids.map((provider) => api('voices', { provider, query, gender, noClones: true }).catch(() => null))).then((lists) => {
         if (seq.current === mine) setOthers(Object.fromEntries(ids.map((id, i) => [id, lists[i]])))
       })
     }, 200)
@@ -276,6 +278,13 @@ export function VoiceLibrary(props) {
         h('div', { style: { ...S.title, flex: 1, marginBottom: 0 } }, L(`对比 ${compare.length} 个音色`, `Comparing ${compare.length}`)),
         h('button', { type: 'button', onClick: () => { stopPlayer(); setCompare([]) }, style: small }, L('清空', 'Clear'))),
       h(CompareList, { voices: compare, isDefault, onPick: onUse, onRemove: toggleCompare, onChanged: refresh })) : null,
+
+    // 克隆的声音：放在最前面，一个声音在几家克隆过就有几行，各自标明是哪家克隆的、收不收费
+    clones?.length ? h('div', { 'data-voice-group': 'clones', style: { marginTop: 14 } },
+      h('div', { style: { display: 'flex', alignItems: 'baseline', gap: 6, marginBottom: 4 } },
+        h('span', { style: { fontSize: 12, fontWeight: 600, color: T.accent } }, L(`克隆声音 ${clones.length} 个`, `Cloned voices (${clones.length})`)),
+        h('span', { style: { fontSize: 11, color: T.tertiary } }, L('用你录的声音合成；录新的、删掉在左边「克隆声音」', 'Your own recorded voices; record or remove them under Cloned voices'))),
+      clones.map((v) => row({ ...v, style: `${v.free ? v.cloneBy.zh : `${v.cloneBy.zh} · 收费`}` }))) : null,
 
     // 免费的一组在前、收费的一组在后；每组里一家一栏
     GROUPS.map((g) => {

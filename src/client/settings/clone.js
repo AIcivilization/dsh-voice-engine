@@ -183,6 +183,7 @@ export function MyVoicesCard({ open, onToggle }) {
     try {
       const r = await api('cloneCreate', { name: draft.name, gender: draft.gender, wav: audio.base64, text, consent }, 60000)
       setInfo(r)
+      sourceListeners.forEach((fn) => fn()) // 选声音的菜单、音色页马上看得到新声音
       setNotice({ name: r.profile.name, warnings: r.warnings })
       setDraft({ name: '', gender: 'unknown', text: '' })
       setAudio(null)
@@ -199,6 +200,7 @@ export function MyVoicesCard({ open, onToggle }) {
     setRemoving('')
     try {
       setInfo(await api('cloneDelete', { id }))
+      sourceListeners.forEach((fn) => fn())
       sourceListeners.forEach((fn) => fn())
     } catch (e) {
       setError(e.message)

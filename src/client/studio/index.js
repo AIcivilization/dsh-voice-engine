@@ -26,11 +26,16 @@ const NAV = () => [
 ]
 // 切页签时工作台会重新挂上：记住在哪一页
 let lastNav = 'works'
+// 版本号读一次就够
+let versionOnce = null
+const loadVersion = () => (versionOnce ??= api('about').then((r) => r.version).catch(() => ''))
 
 export function StudioView(props) {
   const [open, setOpen] = useState(null) // 打开的作品
   const [nav, setNavState] = useState(lastNav)
   const setNav = (id) => { lastNav = id; setNavState(id) }
+  const [appVersion, setAppVersion] = useState('')
+  useEffect(() => { loadVersion().then(setAppVersion) }, [])
   const [version, setVersion] = useState(0)
   const sessionId = props.sessionId ? String(props.sessionId) : ''
   const back = () => {
@@ -97,7 +102,8 @@ export function StudioView(props) {
       style: { display: 'flex', alignItems: 'center', gap: 8, height: 32, padding: working ? 0 : '0 8px', justifyContent: working ? 'center' : 'flex-start', border: 'none', borderRadius: 8, cursor: 'pointer', fontSize: 13, textAlign: 'left',
         background: nav === item.id ? T.layer : 'transparent', color: nav === item.id ? T.text : T.secondary, fontWeight: nav === item.id ? 600 : 400 } },
       h('span', { 'aria-hidden': true, style: { fontSize: 14 } }, item.icon),
-      working ? null : h('span', null, item.label))))
+      working ? null : h('span', null, item.label))),
+    appVersion ? h('div', { 'data-studio-version': appVersion, title: L(`声音引擎 ${appVersion}`, `Voice Engine ${appVersion}`), style: { marginTop: 14, padding: working ? 0 : '0 8px', fontSize: 11, color: T.tertiary, textAlign: working ? 'center' : 'left', fontVariantNumeric: 'tabular-nums' } }, working ? `v${appVersion.split('.').slice(0, 2).join('.')}` : L(`声音引擎 v${appVersion}`, `Voice Engine v${appVersion}`)) : null)
   // data-conversation-composer-overlay：告诉 DSH 这个页签自己滚动（同「轨迹」「统计」）。DSH 就把输入框浮在上面，
   // 并用 --dsh-composer-height 告诉我们输入框现在多高：底部留出这么多，内容不会压在输入框底下
   return h('div', { 'data-studio': '', 'data-conversation-composer-overlay': '', style: { height: '100%', overflowY: 'auto', boxSizing: 'border-box', padding: '14px 16px calc(var(--dsh-composer-height, 152px) + 24px)', color: T.text, fontSize: 13 } },

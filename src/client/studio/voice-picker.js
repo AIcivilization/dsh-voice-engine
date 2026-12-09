@@ -1,13 +1,22 @@
 // 选声音：先选哪一家（免费、收费分组），再选音色；可以先试听
-import { GROUPS, L, S, T, TRY_TEXT, api, h, pname, useEffect, useState } from '../core.js'
+import { GROUPS, L, S, T, TRY_TEXT, api, h, pname, sourceListeners, useEffect, useState } from '../core.js'
 import { play, player, usePlayer } from '../player.js'
 
-/** 读一次就够：音色表不常变；来源勾选变了由调用方 reload */
+/**
+ * 音色表缓存一会儿就够；克隆了新声音、改了来源勾选（sourceListeners）就作废重读。
+ * 以前读一次用到底：克隆的新声音要重启 DSH 才出现在菜单里
+ */
 let cache = null
+let cachedAt = 0
+const FRESH_MS = 15000
 export async function loadVoices(force = false) {
-  if (!cache || force) cache = api('studioVoices', {}, 30000).catch((error) => { cache = null; throw error })
+  if (!cache || force || Date.now() - cachedAt > FRESH_MS) {
+    cachedAt = Date.now()
+    cache = api('studioVoices', {}, 30000).catch((error) => { cache = null; throw error })
+  }
   return cache
 }
+sourceListeners.add(() => { cache = null })
 
 // 试听用这种语言说一句；中文用界面的试听句
 const TRY_BY_LANG = {
@@ -36,6 +45,10 @@ export function VoicePicker({ value, onChange, compact, emptyLabel, lang }) {
       // 没选过就用默认音色
       if (!value && !emptyLabel && d.default?.code) onChange?.(d.default.code)
     }).catch((e) => setError(e.message))
+    // 克隆了新声音、改了来源：重读
+    const reload = () => loadVoices(true).then(setData).catch(() => {})
+    sourceListeners.add(reload)
+    return () => sourceListeners.delete(reload)
   }, [])
   if (error) return h('div', { style: { ...S.muted, color: T.danger } }, error)
   if (!data) return h('div', { style: S.muted }, L('读取声音…', 'Loading voices…'))
@@ -67,5 +80,6 @@ export function VoicePicker({ value, onChange, compact, emptyLabel, lang }) {
 /** 这个音色属于收费的来源吗 */
 export async function isPaidVoice(code) {
   const data = await loadVoices()
-  return data.providers.find((p) => p.voices.some((v) => v.code === code))?.cost === 'paid'
+  const owner = data.providers.find((p) => p.voices.some((v) => v.code === code))
+  return Boolean(owner?.voices.find((v) => v.code === code)?.paid) || owner?.cost === 'paid'
 }

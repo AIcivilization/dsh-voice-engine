@@ -66,7 +66,7 @@ test('克隆合成：Ming 拿录音当参考；名字、编号都认；删掉后
   const { env, deps, ming } = await setup()
   const { profile } = await createProfile({ name: '张老师', wav: tone(10), text: '这是我的录音', consent: true }, env)
   const code = `ming:clone-${profile.id}`
-  assert.deepEqual(cloneCodes(profile.id), [code])
+  assert.deepEqual(cloneCodes(profile.id), [code, `mimo:clone-${profile.id}`], 'Ming 和小米 MiMo 都能直接用这段录音')
   assert.equal(parseVoice('张老师').id, `clone-${profile.id}`)
   assert.ok(listAllVoices({ engine: 'ming' }).voices.some((v) => v.id === code && v.style === '克隆声音'))
   const r = await synthesizeAny({ voice: '张老师', text: '新的一句话', format: 'wav' }, deps)
@@ -81,12 +81,12 @@ test('克隆合成：Ming 拿录音当参考；名字、编号都认；删掉后
 test('能克隆的来源都没勾选：设置页接口不让新建', async () => {
   const { env, deps } = await setup()
   const actions = createActions(deps)
-  await updateSettings({ sources: { ming: false } }, env)
+  await updateSettings({ sources: { ming: false, mimo: false } }, env)
   try {
     assert.deepEqual((await actions.cloneInfo()).providers, [])
     await assert.rejects(actions.cloneCreate({ name: '我', wav: tone(10).toString('base64'), text: '你好', consent: true }), /没有能克隆的来源|No source can clone/)
   } finally {
-    await updateSettings({ sources: { ming: true } }, env)
+    await updateSettings({ sources: { ming: true, mimo: true } }, env)
   }
   const made = await actions.cloneCreate({ name: '我', wav: tone(10).toString('base64'), text: '你好', consent: true })
   assert.equal(made.profiles.length, 1)
@@ -173,4 +173,68 @@ test('克隆跑偏（太长、太轻）就重来；三次都不行说清楚', as
   assert.equal(r.engine, 'ming')
   const broken = { speak: async () => ({ pcm: tooLong, sampleRate: 16000 }) }
   await assert.rejects(synthesizeAny({ voice: `ming:clone-${profile.id}`, text: '再来一句', format: 'wav' }, { env, mingWorker: broken }), (e) => e.kind === 'engine' && /重录/.test(e.hint))
+})
+
+test('克隆的声音单独一栏：标明是哪家克隆的；选声音的菜单里有它，各家自己那一栏不再重复；音色页的各家一栏可以不带它', async () => {
+  const { env } = await makeEnv()
+  const { profile } = await createProfile({ name: '我的克隆', wav: tone(12), text: '今天天气不错，我想出去走走。', consent: true }, env)
+  const actions = createActions({ env })
+  const cloned = await actions.clonedVoices({})
+  const mine = cloned.voices.find((v) => v.code === `ming:clone-${profile.id}`)
+  assert.ok(mine, JSON.stringify(cloned.voices))
+  assert.equal(mine.style, 'Ming 本机克隆')
+  assert.equal(mine.cloneEngine, 'ming')
+  assert.equal(mine.free, true)
+
+  const menu = await actions.studioVoices({})
+  assert.equal(menu.providers[0].id, 'clones')
+  assert.equal(menu.providers[0].voices[0].name, '我的克隆')
+  assert.match(menu.providers[0].voices[0].style, /Ming 本机克隆/)
+  const ming = menu.providers.find((p) => p.id === 'ming')
+  assert.ok(ming.voices.length > 0)
+  assert.equal(ming.voices.some((v) => v.code === mine.code), false, 'Ming 那一项不再重复')
+
+  const withClones = await actions.voices({ provider: 'ming' })
+  const without = await actions.voices({ provider: 'ming', noClones: true })
+  assert.equal(withClones.voices.some((v) => v.code === mine.code), true, 'AI 和对外接口照样看得到')
+  assert.equal(without.voices.some((v) => v.code === mine.code), false)
+  assert.equal(without.total, withClones.total - 1)
+
+  await deleteProfile(profile.id, env)
+  assert.equal((await actions.clonedVoices({})).voices.length, 0)
+  assert.equal((await actions.studioVoices({})).providers[0].id === 'clones', false)
+})
+
+test('小米 MiMo 克隆：不用训练，每次把录音（wav 的 data URI）和要读的字一起发给克隆模型；音色页标「小米 MiMo 克隆」', async () => {
+  const { env } = await makeEnv()
+  const { saveCreds } = await import('../lib/credstore.js')
+  await saveCreds('mimo', { apiKey: 'mimo-test-key' }, env)
+  const { profile } = await createProfile({ name: '我', wav: tone(12), text: '今天天气不错。', consent: true }, env)
+  const { getProvider } = await import('../lib/engine/registry.js')
+  const { wavFromPcm } = await import('../lib/speak.js')
+  const sent = []
+  const fetchImpl = async (url, init) => {
+    sent.push({ url, headers: init.headers, body: JSON.parse(init.body.toString()) })
+    const audio = wavFromPcm(Buffer.alloc(24000 * 2), 24000).toString('base64')
+    return new Response(JSON.stringify({ choices: [{ message: { audio: { data: audio } } }] }), { status: 200, headers: { 'content-type': 'application/json' } })
+  }
+  const mimo = getProvider('mimo')
+  assert.ok(mimo.voices().some((v) => v.id === `clone-${profile.id}` && v.clone))
+  const out = await mimo.synthesize({ text: 'Hello there.', voice: `clone-${profile.id}` }, { env, fetchImpl })
+  assert.equal(out.pcm.length, 48000)
+  assert.ok(out.warnings.some((w) => /AI 合成/.test(w)))
+  const body = sent[0].body
+  assert.equal(body.model, 'mimo-v2.5-tts-voiceclone')
+  assert.deepEqual(body.messages, [{ role: 'user', content: '' }, { role: 'assistant', content: 'Hello there.' }])
+  assert.match(body.audio.voice, /^data:audio\/wav;base64,UklGR/)
+  assert.equal(sent[0].headers['api-key'], 'mimo-test-key')
+  // 普通音色还是走原来的模型
+  await mimo.synthesize({ text: '你好', voice: '冰糖' }, { env, fetchImpl })
+  assert.equal(sent[1].body.model, 'mimo-v2.5-tts')
+  assert.equal(sent[1].body.audio.voice, '冰糖')
+
+  const actions = createActions({ env })
+  const cloned = (await actions.clonedVoices({})).voices
+  assert.deepEqual(cloned.map((v) => v.style).sort(), ['Ming 本机克隆', '小米 MiMo 克隆'].sort())
+  await assert.rejects(mimo.synthesize({ text: '你好', voice: 'clone-nope' }, { env, fetchImpl }), /没有这个「克隆声音」/)
 })
