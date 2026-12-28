@@ -13,6 +13,8 @@ import { copyFile, mkdir, mkdtemp, readFile, rm } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { listScenes } from '../lib/scenes.js'
+import { buildToolDefinitions } from '../lib/tools.js'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const has = (flag) => process.argv.includes(`--${flag}`)
@@ -113,12 +115,16 @@ async function main() {
   await new Promise((r) => setTimeout(r, 500))
   const status = await api({ action: 'status' })
   check('接口能用', status.ok, status.error ?? '')
+  const manifest = JSON.parse(await readFile(join(ROOT, 'package.json'), 'utf8'))
+  check('加载的是本次打包的版本', status.version === manifest.version, status.version)
   for (const part of ['tools', 'guard', 'prompt', 'skill', 'commands', 'routes', 'engine', 'service']) {
     const got = status.parts?.[part]
     check(`注册成功：${part}`, got?.ok, got?.detail ?? '没有记录')
   }
-  check('工具数量', status.parts?.tools?.detail === '6', status.parts?.tools?.detail)
-  check('30 个场景', status.scenes?.length === 30, status.scenes?.length)
+  const tools = await buildToolDefinitions({}, { env })
+  check('全部工具已注册', status.parts?.tools?.detail === String(tools.length), status.parts?.tools?.detail)
+  const scenes = listScenes()
+  check('场景清单完整', status.scenes?.length === scenes.length && scenes.every((s, i) => status.scenes[i].id === s.id), status.scenes?.length)
 
   const noAuth = await fetch(`${base}/api/dsh-voice-engine`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"action":"status"}' })
   check('没登录访问不了接口', noAuth.status === 401 || noAuth.status === 403, `HTTP ${noAuth.status}`)

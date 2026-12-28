@@ -19,7 +19,9 @@ AI 驱动的声音工作台：给所有需要声音的产品提供声音。在 D
 dsh plugin --profile desktop add dsh-voice-engine
 ```
 
-兼容 DSH 0.2.x 和 0.3.x（从 0.3.0-rc.1 起）。DSH 0.3 命令行版要求 Node.js 24.22.3（24.x 系列）或 26.13.1 及以上；桌面版使用自带运行时。
+兼容 DSH 0.2.x、0.3.x（从 0.3.0-rc.1 起）和 0.4.x。使用 DSH 0.4.x（含 0.4.0-rc.1）时，请将声音引擎更新到 **0.9.9** 或更高版本，然后重启 DSH。无需设置版本豁免。
+
+DSH 桌面版自带运行时。DSH 0.3 和 0.4 命令行版需要 Node.js 24.22.3 或更高的 24.x 版本，或 Node.js 26.13.1 及以上。
 
 装好后打开 DSH。输出 mp3、读 mp3 和视频需要 `ffmpeg`（macOS：`brew install ffmpeg`），没有时输出 wav。
 
