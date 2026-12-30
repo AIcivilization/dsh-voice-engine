@@ -42,7 +42,10 @@ def speak(request):
         mx.random.seed(int(request["seed"]))
     if request.get("design"):
         # A voice from its description: no speaker, the description is the whole instruction.
-        args.update(instruct=request["design"], use_zero_spk_emb=True)
+        description = request["design"]
+        if emotion or speed:
+            description += "。" + "，".join(filter(None, [emotion, speed])) + "。"
+        args.update(instruct=description, use_zero_spk_emb=True)
     elif request.get("ref"):
         args.update(ref_audio=request["ref"]["wav"], ref_text=request["ref"]["text"])
         if emotion or speed:

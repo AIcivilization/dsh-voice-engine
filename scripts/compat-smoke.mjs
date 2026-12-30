@@ -134,6 +134,13 @@ async function main() {
   const voices = await api({ action: 'voices', query: '旁白', limit: 3 })
   check('音色接口', voices.voices?.length === 3, voices.error ?? '')
 
+  const draft = await api({ action: 'studioDraftEstimate', text: '旁白：早上 好。', voice: 'x5_lingxiaoxuan_flow', format: 'project' })
+  check('讯飞文稿预估按正文计费', draft.estimate?.billableChars === 5 && draft.estimate?.engine === 'hyper', draft.error ?? '')
+  const subtitle = await api({ action: 'studioDraftEstimate', text: '1\n00:00:01,000 --> 00:00:03,000\n明天见。', voice: 'xiaoyan', format: 'timed' })
+  check('讯飞字幕预估排除时间码', subtitle.estimate?.billableChars === 4 && subtitle.estimate?.engine === 'v2', subtitle.error ?? '')
+  const mimo = await api({ action: 'studioDraftEstimate', text: '明天见。', voice: 'mimo:茉莉', format: 'project' })
+  check('MiMo 本地预估限时免费', mimo.estimate?.billableChars === 0 && mimo.estimate?.provider === 'mimo', mimo.error ?? '')
+
   if (has('live')) {
     const doctor = await api({ action: 'doctor' })
     for (const step of doctor.doctor?.steps ?? []) check(`诊断：${step.title}`, step.ok, step.detail)

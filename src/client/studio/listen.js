@@ -2,8 +2,11 @@
 import { API, L, S, T, api, h, lang, useEffect, useState } from '../core.js'
 import { copyText } from '../settings/common.js'
 import { clock, useClip } from './audio.js'
-import { ConfirmBar, Message, small, useAddToChat } from './common.js'
+import { Message, small, useAddToChat } from './common.js'
 import { WorksList } from './works.js'
+import { RecordingNotes } from './recording.js'
+import { download } from './outputs.js'
+import { button, tile } from './ui.js'
 
 const minutes = (ms) => (ms ? (ms >= 60000 ? L(`${Math.round(ms / 60000)} 分钟`, `${Math.round(ms / 60000)} min`) : L(`${Math.round(ms / 1000)} 秒`, `${Math.round(ms / 1000)} s`)) : L('时长未知', 'unknown length'))
 
@@ -47,9 +50,13 @@ function useLocalAsr() {
   return [local, load]
 }
 
-export function NewTranscript({ onDone, initialFile = '' }) {
-  const [file, setFile] = useState(initialFile)
-  const [engine, setEngine] = useState('') // '' 还没选：本机能用就本机
+export function NewTranscript({ onDone, initialFile = '', file: controlled, onFileChange }) {
+  const [path, setPath] = useState(initialFile)
+  const file = controlled ?? path
+  const setFile = onFileChange ?? setPath
+  const [drag, setDrag] = useState(false)
+  const [options, setOptions] = useState(false)
+  const [engine, setEngine] = useState('local')
   const [language, setLanguage] = useState('auto')
   const [speakers, setSpeakers] = useState(false)
   const [plan, setPlan] = useState(null)
@@ -58,28 +65,32 @@ export function NewTranscript({ onDone, initialFile = '' }) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [local, loadLocal] = useLocalAsr()
-  const chosen = engine || (local?.ready ? 'local' : local ? 'xfyun' : '')
+  const chosen = engine
 
-  const check = async (path = file, eng = chosen) => {
+  useEffect(() => {
+    let active = true
     setPlan(null)
     setConfirm(null)
     setError('')
-    if (!path.trim() || !eng) return
-    try {
-      setPlan(await api('studioTranscribePlan', { file: path.trim(), engine: eng, language, speakers: eng === 'xfyun' && speakers }, 60000))
-    } catch (e) {
-      setError(e.message)
+    if (!file.trim()) return undefined
+    const timer = setTimeout(() => {
+      api('studioTranscribePlan', { file: file.trim(), engine: chosen, language, speakers: chosen === 'xfyun' && speakers }, 60000)
+        .then((value) => { if (active) setPlan(value) })
+        .catch((error) => { if (active) setError(error.message) })
+    }, 300)
+    return () => {
+      active = false
+      clearTimeout(timer)
     }
-  }
-  useEffect(() => { if (file.trim()) check(file, chosen) }, [chosen])
+  }, [file, chosen, language, speakers])
   const pick = async (f) => {
-    if (!f) return
+    if (!f || busy) return
+    setConfirm(null)
     setBusy('upload')
     setError('')
     try {
       const path = await uploadFile(f)
       setFile(path)
-      await check(path)
     } catch (e) {
       setError(e.message)
     } finally {
@@ -87,18 +98,20 @@ export function NewTranscript({ onDone, initialFile = '' }) {
     }
   }
   const run = async (confirmed = false) => {
+    if (busy) return
+    const key = confirmed ? confirm?.key : undefined
     setBusy('run')
     setError('')
     setNotice(chosen === 'local' ? L('本机转写中，长音频要几分钟…', 'Transcribing on this computer…') : '')
     setConfirm(null)
     try {
       for (let round = 0; round < 40; round += 1) { // 讯飞慢的时候要等几分钟：每轮等 45 秒，最多半小时
-        const r = await api('studioTranscribe', { file: file.trim(), engine: chosen, language, speakers: chosen === 'xfyun' && speakers, confirmed }, chosen === 'local' ? 1800000 : 120000)
-        if (r.needConfirm) return setConfirm({ durationMs: r.durationMs })
+        const r = await api('studioTranscribe', { file: file.trim(), engine: chosen, language, speakers: chosen === 'xfyun' && speakers, confirmed, key }, chosen === 'local' ? 1800000 : 120000)
+        if (r.needConfirm) return setConfirm({ durationMs: r.durationMs, key: r.key })
         if (r.empty) return setError(r.hint)
         if (r.running) {
           setNotice(L(`讯飞还在转写，已经等了 ${Math.round(((round + 1) * 45) / 60)} 分钟左右…`, `Still transcribing… about ${Math.round(((round + 1) * 45) / 60)} min so far`))
-          confirmed = true // 已经提交过了，接着等不再花钱
+          confirmed = false // 仅查询已有任务，重新上传需要再次确认
           continue
         }
         return onDone(r.work.id)
@@ -116,19 +129,36 @@ export function NewTranscript({ onDone, initialFile = '' }) {
   const localBlocked = chosen === 'local' && local && !local.ready
   const ready = file.trim() && !busy && chosen && !localBlocked
   const pct = local?.installing?.total ? Math.floor((local.installing.done / local.installing.total) * 100) : 0
-  const choice = (id, title, note) => h('label', { key: id, 'data-listen-engine': id, style: { flex: '1 1 200px', display: 'flex', gap: 8, alignItems: 'flex-start', padding: '8px 10px', borderRadius: 10, cursor: 'pointer', border: `1px solid ${chosen === id ? T.accent : T.border}`, background: chosen === id ? 'rgba(59,130,246,0.08)' : 'transparent' } },
-    h('input', { type: 'radio', name: 'listen-engine', checked: chosen === id, onChange: () => setEngine(id), style: { marginTop: 3 } }),
-    h('div', null, h('div', { style: { fontSize: 13, fontWeight: 600 } }, title), h('div', { style: { fontSize: 11.5, color: T.secondary, lineHeight: 1.5, marginTop: 2 } }, note)))
-  return h('div', null,
-    h('div', { style: { ...S.title, marginBottom: 6 } }, L('声音转文字', 'Speech to text')),
-    h('div', { style: { display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 8 } },
-      h('label', { style: { ...S.button, display: 'inline-flex', alignItems: 'center', ...(busy ? { opacity: 0.5, pointerEvents: 'none' } : {}) } }, busy === 'upload' ? L('上传中…', 'Uploading…') : L('选文件', 'Choose a file'),
-        h('input', { type: 'file', accept: 'audio/*,video/*', style: { display: 'none' }, onChange: (e) => pick(e.target.files?.[0]) })),
-      h('span', { style: { fontSize: 12, color: T.secondary } }, L('或者填这台电脑上的文件路径：', 'or a file path on this computer:'))),
-    h('input', { value: file, onChange: (e) => { setFile(e.target.value); setPlan(null) }, onBlur: () => check(), placeholder: '/Users/…/录音.m4a', style: { ...S.input, marginBottom: 10 } }),
-    h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 } },
-      choice('local', L('本机 · 免费', 'This computer · free'), L('音频不出这台电脑；普通话、英语、粤语、日语、韩语；不分说话人', 'Audio stays here; Mandarin, English, Cantonese, Japanese, Korean; no speaker labels')),
-      choice('xfyun', L('讯飞 · 按时长收费', 'iFLYTEK · paid by length'), L('能分说话人、加热词；扣你的讯飞转写额度', 'Speaker labels and hotwords; uses your iFLYTEK quota'))),
+  return h('div', {
+    className: 've-card ve-pane' + (drag ? ' ve-drag' : ''),
+    onDragOver: (e) => { e.preventDefault(); setDrag(true) },
+    onDragLeave: () => setDrag(false),
+    onDrop: (e) => { e.preventDefault(); setDrag(false); if (!busy) pick(e.dataTransfer.files?.[0]) },
+  },
+    h('div', { className: 've-row' },
+      tile('mic'),
+      h('strong', { className: 've-grow ve-clip', title: file }, file ? file.split(/[\\/]/).at(-1) : L('音频或视频', 'Audio or video')),
+      h('label', { className: 've-btn ve-outline', style: busy ? { opacity: 0.5, pointerEvents: 'none' } : {} },
+        busy === 'upload' ? L('保存中…', 'Saving…') : file ? L('更换文件', 'Change file') : L('选文件', 'Choose file'),
+        h('input', { type: 'file', accept: 'audio/*,video/*', hidden: true, disabled: Boolean(busy), onChange: (e) => { pick(e.target.files?.[0]); e.target.value = '' } }))),
+    h('input', { value: file, onChange: (e) => { setFile(e.target.value); setPlan(null); setConfirm(null) }, disabled: Boolean(busy),
+      'aria-label': L('文件路径', 'File path'), placeholder: L('拖入文件或填写本机路径', 'Drop a file or enter a local path'), style: { ...S.input, marginTop: 12 } }),
+    h('div', { className: 've-row ve-gap' },
+      button(() => setOptions(!options), chosen === 'local' ? L('本机识别 · 免费', 'Local · Free') : L('讯飞 · 按时长收费', 'iFLYTEK · Paid'), 've-lite',
+        { 'aria-expanded': options, disabled: Boolean(busy) }),
+      button(() => run(false), busy === 'run' ? L('转写中…', 'Transcribing…') : L('开始转写', 'Transcribe'), 've-primary ve-edge',
+        { 'data-listen-run': '', disabled: !ready || Boolean(confirm) })),
+    options ? h('div', { className: 've-note' },
+      h('div', { className: 've-row' },
+        ...[['local', L('本机 · 免费', 'Local · Free')], ['xfyun', L('讯飞 · 收费', 'iFLYTEK · Paid')]].map(([id, label]) =>
+          button(() => { setEngine(id); setConfirm(null) }, label, 've-filter', { key: id, 'data-listen-engine': id, 'aria-pressed': chosen === id, disabled: Boolean(busy) }))),
+      h('div', { className: 've-dim', style: { marginTop: 6 } }, chosen === 'local'
+        ? L('本机识别，支持普通话、英语、粤语、日语和韩语。', 'On-device recognition for Mandarin, English, Cantonese, Japanese and Korean.')
+        : L('音频发到讯飞，按时长收费。', 'Audio goes to iFLYTEK. Charges depend on duration.')),
+      chosen === 'local' ? h('label', { className: 've-row ve-gap' }, L('语种', 'Language'),
+        h('select', { value: language, disabled: Boolean(busy), onChange: (e) => setLanguage(e.target.value), style: { ...S.input, width: 'auto' } },
+          LANGS().map(([v, t]) => h('option', { key: v, value: v }, t)))) : h('label', { className: 've-row ve-gap' },
+        h('input', { type: 'checkbox', disabled: Boolean(busy), checked: speakers, onChange: (e) => { setSpeakers(e.target.checked); setConfirm(null) } }), L('区分说话人', 'Separate speakers'))) : null,
     chosen === 'local' && local && !local.ready ? h('div', { 'data-listen-local-setup': '', style: { ...S.muted, padding: '8px 10px', borderRadius: 8, background: T.layer, color: T.text, marginBottom: 8 } },
       !local.sherpa ? local.reason
         : local.installing ? h('div', null,
@@ -139,21 +169,17 @@ export function NewTranscript({ onDone, initialFile = '' }) {
             h('div', { style: { fontSize: 12.5, marginBottom: 6 } }, L(`本机转写要先下载识别模型（约 ${gbOf(local.modelBytes)}），只下一次。`, `Local transcription needs a one-time model download (about ${gbOf(local.modelBytes)}).`)),
             h('button', { type: 'button', 'data-listen-download': '', onClick: () => loadLocal('download'), style: S.primary }, L('下载识别模型', 'Download the model')),
             local.error ? h('div', { style: { color: T.danger, marginTop: 6 } }, local.error) : null)) : null,
-    chosen === 'local' ? h('label', { style: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: T.secondary } }, L('语种', 'Language'),
-      h('select', { value: language, onChange: (e) => { setLanguage(e.target.value); setPlan(null) }, style: { ...S.input, width: 'auto', height: 26, fontSize: 12.5 } }, LANGS().map(([v, t]) => h('option', { key: v, value: v }, t)))) : null,
-    chosen === 'xfyun' ? h('label', { style: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: T.secondary } },
-      h('input', { type: 'checkbox', checked: speakers, onChange: (e) => { setSpeakers(e.target.checked); setPlan(null) } }), L('区分说话人', 'Separate speakers')) : null,
     plan ? h('div', { style: { fontSize: 12, color: plan.paid || plan.free ? T.ok : T.secondary, marginTop: 8 } },
       plan.free ? L(`${plan.durationMs ? `${minutes(plan.durationMs)}，` : ''}${plan.paid ? '转写过，直接出结果。' : '在这台电脑上转写，免费。'}`, plan.paid ? 'Already transcribed.' : 'Transcribed on this computer, free.')
         : plan.paid ? L('这个文件转写过，直接出结果，不再扣费。', 'Already transcribed; no extra cost.')
           : L(`${plan.durationMs ? `${minutes(plan.durationMs)}，` : ''}用讯飞极速录音转写，按时长扣你的讯飞额度。`, `${plan.durationMs ? `${minutes(plan.durationMs)}; ` : ''}uses your iFLYTEK transcription quota by length.`)) : null,
-    h('div', { style: { marginTop: 10 } },
-      h('button', { type: 'button', 'data-listen-run': '', disabled: !ready, onClick: () => run(false), style: { ...S.primary, height: 32, padding: '0 18px', fontSize: 13.5, ...(!ready ? { opacity: 0.45, cursor: 'default' } : {}) } }, busy === 'run' ? L('转写中…', 'Transcribing…') : L('转写', 'Transcribe'))),
     confirm ? h('div', { style: { ...S.muted, margin: '8px 0', padding: '8px 10px', borderRadius: 8, background: T.layer } },
-      L(`要转写${confirm.durationMs ? ` ${minutes(confirm.durationMs)}` : '这个文件'}，按时长扣你的讯飞转写额度。同一个文件以后再转不重复扣。`, `This uses your iFLYTEK transcription quota${confirm.durationMs ? ` for ${minutes(confirm.durationMs)}` : ''}. The same file is never charged twice.`),
-      h('button', { type: 'button', onClick: () => run(true), style: { ...S.primary, height: 26, marginLeft: 6, background: T.danger } }, L('确认转写', 'Transcribe'))) : null,
-    h(Message, { error, notice }),
-    h('div', { style: { fontSize: 11.5, color: T.tertiary, marginTop: 10, lineHeight: 1.6 } }, L('视频只用音轨；结果是 txt、srt、vtt 和带时间的 json，打开后可以点一段从那里听，也能按字幕时间重新配音。', 'Videos use only the audio track; you get txt, srt, vtt and a timed json. Open a result to listen from any line or re-voice it on its timing.')))
+      h('strong', { style: { display: 'block', overflowWrap: 'anywhere' } }, file),
+      L(`将音频发送到讯飞极速录音转写，按时长扣你的讯飞额度${confirm.durationMs ? `（${minutes(confirm.durationMs)}）` : ''}。`, `Send audio to iFLYTEK and use your transcription quota${confirm.durationMs ? ` for ${minutes(confirm.durationMs)}` : ''}.`),
+      h('div', { className: 've-row ve-gap' },
+        button(() => run(true), L('确认发送并转写', 'Send and transcribe'), 've-primary'),
+        button(() => setConfirm(null), L('取消', 'Cancel')))) : null,
+    h(Message, { error, notice }))
 }
 
 const SPEAKER_COLORS = ['#3b82f6', '#d9822b', '#2ea043', '#a371f7', '#db61a2', '#0e9f9f']
@@ -164,15 +190,37 @@ export function TranscriptView(props) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [query, setQuery] = useState('')
+  const [retrying, setRetrying] = useState(false)
   const chat = useAddToChat(props)
   useEffect(() => {
-    api('studioTranscript', { id }).then(setData).catch((e) => setError(e.message))
+    api('studioTranscript', { id })
+      .then((r) => r.work.recording ? api('recordingStatus', { work: id }) : r)
+      .then(setData).catch((e) => setError(e.message))
   }, [id])
   const clip = useClip(data ? { work: id, file: 'source' } : null, data?.work.at, { decode: false })
   if (error && !data) return h('div', null, h('button', { type: 'button', onClick: onBack, style: small() }, L('← 返回', '← Back')), h(Message, { error }))
   if (!data) return h('div', { style: S.muted }, L('读取转写…', 'Loading…'))
 
   const { work, segments } = data
+  const retry = async () => {
+    setRetrying(true)
+    setError('')
+    try {
+      setData(await api('recordingRetry', { work: id }, 1800000))
+    } catch (e) {
+      setError(e.message)
+    } finally {
+      setRetrying(false)
+    }
+  }
+  const saveAs = async (file) => {
+    try {
+      const path = file === 'source' ? work.source : work.files[file]
+      await download(id, file, path.split(/[\\/]/).at(-1))
+    } catch (e) {
+      setError(e.message)
+    }
+  }
   const speakers = [...new Set(segments.map((s) => s.speaker).filter(Boolean))]
   const colorOf = (sp) => SPEAKER_COLORS[Math.max(0, speakers.indexOf(sp)) % SPEAKER_COLORS.length]
   const shown = query.trim() ? segments.filter((s) => s.text.includes(query.trim())) : segments
@@ -188,7 +236,7 @@ export function TranscriptView(props) {
       h('div', { style: { fontSize: 15, fontWeight: 650, marginRight: 4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 360 } }, work.title),
       h('span', { style: { fontSize: 12, color: T.secondary } }, [clock(data.durationMs), L(`${segments.length} 段`, `${segments.length} segments`), speakers.length ? L(`${speakers.length} 个说话人`, `${speakers.length} speakers`) : ''].filter(Boolean).join(' · ')),
       h('div', { style: { flex: 1 } }),
-      props.onOpen ? h('button', { type: 'button', 'data-transcript-redub': '', onClick: async () => {
+      props.onOpen && segments.length ? h('button', { type: 'button', 'data-transcript-redub': '', onClick: async () => {
         try {
           const r = await api('studioTimedCreate', { transcript: id }, 120000)
           props.onOpen(r.work)
@@ -206,6 +254,14 @@ export function TranscriptView(props) {
       h('div', { style: { flex: 1 } }),
       h('input', { value: query, onChange: (e) => setQuery(e.target.value), placeholder: L('在转写里找…', 'Search…'), style: { ...S.input, width: 200 } })),
     h(Message, { error, notice: chat.note || notice }),
+    h('div', { className: 've-row', style: { marginBottom: 12 } },
+      h('span', { className: 've-dim' }, L('导出', 'Export')),
+      work.recording ? button(() => saveAs('source'), 'WAV', 've-lite') : null,
+      ...['txt', 'srt', 'vtt', 'json'].filter((f) => work.files[f]).map((f) => button(() => saveAs(f), f.toUpperCase(), 've-lite', { key: f })),
+      work.files.summary ? button(() => saveAs('summary'), L('整理稿', 'Notes'), 've-lite') : null),
+    work.recording && (!segments.length || data.errors?.length) ? h('div', { className: 've-note ve-warn' },
+      data.errors?.map((s, i) => h('div', { key: i }, clock(s.startMs), ' – ', clock(s.endMs), ' ', L('此段转写失败', 'Transcription failed'))),
+      button(retry, retrying ? L('补转写中…', 'Transcribing…') : L('本机补转写', 'Retry locally'), 've-outline', { disabled: retrying })) : null,
     h('div', { 'data-transcript-segments': '', style: { border: `0.5px solid ${T.border}`, borderRadius: 10, maxHeight: 560, overflowY: 'auto' } },
       shown.map((s, i) => {
         const here = clip.playing && clip.positionMs >= s.startMs && clip.positionMs < s.endMs
@@ -215,5 +271,7 @@ export function TranscriptView(props) {
         s.speaker ? h('span', { style: { width: 56, flexShrink: 0, fontSize: 12, color: colorOf(s.speaker) } }, s.speaker) : null,
         h('span', { style: { fontSize: 13.5, lineHeight: 1.7 } }, s.text))
       }),
-      !shown.length ? h('div', { style: { ...S.muted, padding: 12 } }, L('没找到。', 'No match.')) : null))
+      !shown.length ? h('div', { style: { ...S.muted, padding: 12 } }, query ? L('没找到。', 'No match.') : L('没有识别出文字', 'No text recognized')) : null),
+    h(RecordingNotes, { work, count: segments.length, initial: data.notes,
+      onSaved: (files) => setData((old) => ({ ...old, work: { ...old.work, files } })) }))
 }

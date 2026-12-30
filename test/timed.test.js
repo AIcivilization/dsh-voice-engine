@@ -111,7 +111,7 @@ test('能调语速的来源（讯飞）：读不完的重新合成快一点；�
   assert.equal(synth.calls.length, calls)
 })
 
-test('不能调语速的来源（Ming）：不重新合成，拼接时变速不变调，放得进去', async () => {
+test('Ming 按字幕时间微调：不重新合成，拼接时变速不变调，放得进去', async () => {
   const { env, deps, ming } = await setup()
   // 「这一句稍微有点长」8 个字 1.6 秒，留给它的是 3200 到 5000（下一句开始）减去间隔：放不下，要快约 1.0x–1.3x
   const cues = [{ startMs: 0, endMs: 1000, text: '你好' }, { startMs: 3200, endMs: 4000, text: '这一句稍微有点长了呀' }, { startMs: 5000, endMs: 6000, text: '好' }]

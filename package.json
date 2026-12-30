@@ -1,7 +1,7 @@
 {
   "name": "dsh-voice-engine",
-  "version": "0.9.9",
-  "description": "AI 驱动的声音工作台，四大功能：文字转声音（配音、有声书、按字幕时间配音、背景音乐、克隆声音）、声音转文字（本机免费转写）、任何语言翻译成语音（按原句时间配外语）、给别的产品当声音引擎。讯飞、Edge、本机 Ming、VoiceStudio、小米 MiMo、DeepSeek 等免费和收费的声音任选。 · AI-driven voice studio with four jobs: text to speech (dubbing, audiobooks, subtitle-timed re-voicing, music, cloned voices), speech to text (free on-device transcription), translation into speech in any language on the original timing, and a voice engine for other apps. Free and paid voice sources of your choice.",
+  "version": "0.11.0",
+  "description": "DSH 公共声音引擎。插件可直接朗读、流式播报、本机转写和后台制作。声音工作台支持文字配音、文件转写、实时录音、AI 整理、按时间改稿、翻译配音和有声书。 A shared voice service for DSH plugins. Speak, stream, transcribe locally and render long works in the background. The studio adds live dictation, AI notes, timed edits, dubbing and audiobooks.",
   "keywords": [
     "dsh-plugin",
     "dsh-plugins",
@@ -48,6 +48,12 @@
     "./package.json": "./package.json",
     "./sdk": {
       "default": "./sdk/index.js"
+    },
+    "./sdk/recording": {
+      "default": "./sdk/recording.js"
+    },
+    "./sdk/voice-picker": {
+      "default": "./sdk/voice-picker.js"
     }
   },
   "files": [
@@ -63,7 +69,8 @@
     "bin/**",
     "python/**",
     "sdk/**",
-    "docs/声音引擎接口.md"
+    "docs/声音引擎接口.md",
+    "examples/**"
   ],
   "dsh": {
     "bundle": {
@@ -75,8 +82,8 @@
     "catalog": {
       "category": "provider",
       "summary": {
-        "en": "AI-driven voice studio with four jobs: text to speech (dubbing, audiobooks, subtitle-timed re-voicing, music, cloned voices), speech to text (free on-device transcription), translation into speech in any language on the original timing, and a voice engine for other apps. Free and paid voice sources of your choice.",
-        "zh": "AI 驱动的声音工作台，四大功能：文字转声音（配音、有声书、按字幕时间配音、背景音乐、克隆声音）、声音转文字（本机免费转写）、任何语言翻译成语音（按原句时间配外语）、给别的产品当声音引擎。讯飞、Edge、本机 Ming、VoiceStudio、小米 MiMo、DeepSeek 等免费和收费的声音任选。"
+        "en": "A shared voice service for DSH plugins. Speak, stream, transcribe locally and render long works in the background. The studio adds live dictation, AI notes, timed edits, dubbing and audiobooks.",
+        "zh": "DSH 公共声音引擎。插件可直接朗读、流式播报、本机转写和后台制作。声音工作台支持文字配音、文件转写、实时录音、AI 整理、按时间改稿、翻译配音和有声书。"
       }
     }
   },
@@ -104,6 +111,7 @@
     "url": "https://github.com/AIcivilization/dsh-voice-engine/issues"
   },
   "devDependencies": {
-    "esbuild": "^0.24.2"
+    "esbuild": "^0.24.2",
+    "fflate": "0.8.4"
   }
 }

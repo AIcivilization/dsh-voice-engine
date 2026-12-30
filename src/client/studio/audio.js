@@ -37,10 +37,13 @@ export function useClip(body, stamp, { decode = true } = {}) {
   const key = body ? JSON.stringify(body) : ''
 
   useEffect(() => {
+    stopAt.current = null
+    setPosition(0)
+    setPlaying(false)
+    setState({ ready: false, error: '', peaks: null, durationMs: 0 })
     if (!body) return undefined
     let url = ''
     let cancelled = false
-    setState({ ready: false, error: '', peaks: null, durationMs: 0 })
     ;(async () => {
       try {
         const res = await post(AUDIO_API, body, 60000)
@@ -71,10 +74,11 @@ export function useClip(body, stamp, { decode = true } = {}) {
         if (decode) try {
           const Ctx = window.AudioContext ?? window.webkitAudioContext
           const ctx = new Ctx()
-          const decoded = await ctx.decodeAudioData(bytes.slice(0))
-          peaks = peaksOf(decoded)
-          durationMs = decoded.duration * 1000
-          ctx.close?.()
+          try {
+            const decoded = await ctx.decodeAudioData(bytes.slice(0))
+            if (!cancelled) peaks = peaksOf(decoded)
+            durationMs = decoded.duration * 1000
+          } finally { await ctx.close?.() }
         } catch {
           // 解不出来就不画波形，照样能放
         }
@@ -86,11 +90,15 @@ export function useClip(body, stamp, { decode = true } = {}) {
     })()
     return () => {
       cancelled = true
-      audioRef.current?.pause()
+      const audio = audioRef.current
+      if (audio) {
+        audio.ontimeupdate = audio.onplay = audio.onpause = audio.onended = audio.onloadedmetadata = null
+        audio.pause()
+      }
       audioRef.current = null
       if (url) URL.revokeObjectURL(url)
     }
-  }, [key, stamp])
+  }, [key, stamp, decode])
 
   const playRange = (startMs, endMs = null) => {
     const audio = audioRef.current

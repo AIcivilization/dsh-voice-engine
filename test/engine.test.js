@@ -30,7 +30,7 @@ function fakeEdge() {
 
 const fakeMing = () => {
   const calls = []
-  return { calls, speak: async (_found, text, voice) => { calls.push({ text, voice }); return { pcm: Buffer.alloc(44100 * 2), sampleRate: 44100 } } }
+  return { calls, speak: async (_found, text, voice, ref, signal, controls) => { calls.push({ text, voice, controls }); return { pcm: Buffer.alloc(44100 * 2), sampleRate: 44100 } } }
 }
 
 async function setup() {
@@ -94,7 +94,8 @@ test('Ming：PCM 变成 wav，数字交给它的读法；没装时说清楚怎�
   assert.equal(r.durationMs, 1000)
   assert.equal(ming.calls[0].voice, '灵小雅')
   const slow = await synthesizeAny({ voice: 'ming:灵小雅', text: '慢一点', speed: 0.8, format: 'wav' }, deps)
-  assert.ok(slow.warnings.some((w) => /没有调语速/.test(w)))
+  assert.equal(ming.calls.at(-1).controls.speed, '慢速')
+  assert.ok(slow.warnings.some((w) => /慢速/.test(w)))
   // 找不到装好的 Ming：说明去哪里装，不自己下载 2 GB
   assert.equal(findMing(env, () => false), null)
   const found = findMing({ ...env, DSH_VOICE_MING_HOME: '/x/ming' }, (p) => p.startsWith('/x/ming'))
@@ -391,7 +392,7 @@ test('来源勾选：没勾的那家对外不列音色、不能合成；讯飞�
     assert.equal(closed.status, 403)
     const reason = await closed.json()
     assert.equal(reason.kind, 'engine-closed')
-    assert.match(reason.hint, /声音工作台 → 声音来源/)
+    assert.match(reason.hint, /声音工作台 → 设置 → 本机与在线服务/)
     assert.equal((await (await call('/v1/voices?engine=edge')).json()).total, 0)
     assert.ok(!(await (await call('/v1/voices')).json()).voices.some((v) => v.engine === 'edge'), '没勾选的 Edge 不列')
     assert.equal((await (await call('/v1/engines')).json()).engines.edge.open, false)
@@ -424,7 +425,7 @@ test('来源勾选：插件自己也只用勾选了的，默认音色跟着换',
     await assert.rejects(synthesize({ text: '你好', vcn: '聆飞瀚' }, deps), (e) => e instanceof SpeakError && e.kind === 'source-off' && /Edge/.test(e.hint))
     assert.equal(synth.calls.length, calls, '没有发给讯飞')
     assert.equal(searchVoices({}).total, 0)
-    assert.match(defaultVoiceAny(), /^edge:/, '默认音色换成勾选了的第一家')
+    assert.match(defaultVoiceAny(env), /^edge:/, '默认音色换成勾选了的第一家')
     assert.equal((await synthesizeAny({ text: '你好' }, deps)).engine, 'edge')
     assert.match(routingPrompt(), /没有启用讯飞/)
 
@@ -442,7 +443,9 @@ test('来源勾选：插件自己也只用勾选了的，默认音色跟着换',
 test('来源注册：三家各有方向和能力；加一家不用改别处，音色、勾选、对外开放、合成都认它', async () => {
   const { env, deps } = await setup()
   const registry = await import('../lib/engine/registry.js')
-  assert.deepEqual(registry.providers().map((p) => [p.id, p.kind]), [['xfyun', 'cloud-paid'], ['edge', 'cloud-free'], ['ming', 'local'], ['voicestudio', 'local'], ['mimo', 'cloud-free'], ['deepseek', 'cloud-paid'], ['volc', 'cloud-paid']])
+  const expected = [['xfyun', 'cloud-paid'], ['edge', 'cloud-free'], ['ming', 'local'], ['moss', 'local'], ['kokoro-onnx', 'local'], ['voxcpm2', 'local'], ['voicestudio', 'local'], ['mimo', 'cloud-free'], ['deepseek', 'cloud-paid'], ['volc', 'cloud-paid']]
+  if (process.platform === 'win32' && process.arch === 'x64') expected.push(['windows', 'local'])
+  assert.deepEqual(registry.providers().map((p) => [p.id, p.kind]), expected)
   assert.equal(registry.hasCapability('xfyun', 'readings'), true)
   assert.equal(registry.hasCapability('edge', 'clone'), false)
   assert.throws(() => registry.registerProvider({ id: 'edge', kind: 'local' }), /已经有/)

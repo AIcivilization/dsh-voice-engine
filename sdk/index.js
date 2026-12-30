@@ -71,13 +71,13 @@ export async function available(connection) {
 /**
  * 合成一段。
  * @param {string} text
- * @param {{ voice?: string, speed?: number, format?: 'mp3'|'wav', out?: string, connection?: {url:string, token:string} }} [options]
+ * @param {{ voice?: string, emotion?: string, speed?: number, format?: 'mp3'|'wav', out?: string, connection?: {url:string, token:string} }} [options]
  *   voice 如 edge:zh-CN-XiaoxiaoNeural、ming:灵小雅、xfyun:x6_lingfeihan_pro，或只写名字；不传用用户选的默认音色
  *   out 给了就顺手存成文件
  * @returns {Promise<{ audio: Buffer, engine: string, voice: string, format: string, durationMs: number|null, chargedChars: number, cached: boolean, file?: string }>}
  */
-export async function speak(text, { voice, speed, format, out, connection } = {}) {
-  const res = await call('/v1/speak', { method: 'POST', body: { text, voice, speed, format }, connection })
+export async function speak(text, { voice, emotion, speed, format, out, connection } = {}) {
+  const res = await call('/v1/speak', { method: 'POST', body: { text, voice, emotion, speed, format }, connection })
   const audio = Buffer.from(await res.arrayBuffer())
   const result = {
     audio,
@@ -130,11 +130,11 @@ async function* readEvents(res) {
  *   await s.end('今天天气不错。')          // 最后一段，可以不带文字
  *   for await (const seg of s) play(seg.audio)   // 一句一段，按顺序；seg.error 表示这一句失败
  *   await s.cancel()                       // 用户插话：打断
- * @param {{ voice?: string, speed?: number, format?: 'mp3'|'wav', text?: string, connection?: {url:string, token:string} }} [options]
+ * @param {{ voice?: string, emotion?: string, speed?: number, format?: 'mp3'|'wav', text?: string, connection?: {url:string, token:string} }} [options]
  */
-export async function openStream({ voice, speed, format, text, connection } = {}) {
+export async function openStream({ voice, emotion, speed, format, text, connection } = {}) {
   const conn = await connect(connection)
-  const opened = await (await call('/v1/stream', { method: 'POST', body: { voice, speed, format, text }, connection: conn })).json()
+  const opened = await (await call('/v1/stream', { method: 'POST', body: { voice, emotion, speed, format, text }, connection: conn })).json()
   let reader = null
   const audio = () => {
     // 先连上音频，再送文字也不会漏：服务端按顺序缓着

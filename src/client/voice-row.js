@@ -1,12 +1,13 @@
 // 一行音色、几个音色对比
+import { confirmUsage } from './confirm.js'
 import { L, S, STATUS, T, TRY_TEXT, api, h, useCallback, useEffect, useRef, useState, voiceMeta } from './core.js'
-import { play, stopPlayer, untilStopped, usePlayer } from './player.js'
+import { play, player, stopPlayer, untilStopped, usePlayer } from './player.js'
 
 /** 听之前就说清楚花不花钱 */
 export function costLabel({ voice, text, cost, heard }) {
   if (voice.free) return { text: heard ? L('听过，不扣钱', 'Free, cached') : voice.kind === 'local' ? L('免费 · 本机合成', 'Free · on this computer') : L('免费 · 联网合成', 'Free · online'), color: T.ok }
   if (!text && voice.hasSample) return { text: L('免费样音', 'Free sample'), color: T.ok }
-  if (heard || cost?.cached) return { text: L('听过，不扣字', 'Cached, free'), color: T.ok }
+  if (cost?.cached) return { text: L('听过，不扣字', 'Cached, free'), color: T.ok }
   if (cost?.chars) return { text: L(`试听约扣 ${cost.chars} 字`, `About ${cost.chars} characters`), color: T.secondary }
   return { text: L('试听要合成，会扣字', 'Trial uses characters'), color: T.secondary }
 }
@@ -24,6 +25,7 @@ export function VoiceRow({ voice, text, cost, isDefault, onPick, pickLabel, comp
     setUsed(null)
   }, [trial])
   const onPlay = () => {
+    if (p.key !== key && trial && !voice.free && !confirmUsage(voice.name, [...trial].length, true)) return
     setError('')
     play(key, trial ? { code: voice.code, text: trial } : { code: voice.code })
       .then((r) => {
@@ -63,50 +65,67 @@ export function CompareList({ voices, initialText, isDefault, onPick, pickLabel,
   const [error, setError] = useState('')
   const [running, setRunning] = useState(false)
   const cancel = useRef(false)
+  const inFlight = useRef('')
+  const request = useRef(0)
   const clean = text.trim()
   const codes = voices.map((v) => v.code).join()
   const refresh = useCallback(() => {
+    const id = ++request.current
     if (!clean) {
       setPlan(null)
       setError('')
       return undefined
     }
     return api('trialPlan', { codes: voices.map((v) => v.code), text: clean }).then((r) => {
-      setPlan(r)
+      if (request.current !== id) return
+      setPlan({ ...r, text: clean, codes })
       setError('')
-    }).catch((e) => setError(e.message))
+    }).catch((e) => { if (request.current === id) setError(e.message) })
   }, [clean, codes])
   useEffect(() => {
     const timer = setTimeout(refresh, 300)
-    return () => clearTimeout(timer)
+    return () => {
+      clearTimeout(timer)
+      request.current++
+      cancel.current = true
+      if (inFlight.current && player.key === inFlight.current) stopPlayer()
+    }
   }, [refresh])
-  const costOf = (code) => plan?.voices?.find((v) => v.code === code)
+  const current = plan?.text === clean && plan?.codes === codes ? plan : null
+  const costOf = (code) => current?.voices?.find((v) => v.code === code)
   const needText = !clean && voices.some((v) => !v.hasSample)
   const playable = voices.filter((v) => clean || v.hasSample)
   const playAll = async () => {
+    const paid = playable.filter((v) => !v.free && clean)
+    if (paid.length && !confirmUsage(paid.map((v) => v.name).join(', '), [...clean].length * paid.length, true)) return
     setError('')
     setRunning(true)
     cancel.current = false
     try {
       for (const voice of playable) {
         if (cancel.current) break
-        const r = await play(`${voice.code}:${clean}`, clean ? { code: voice.code, text: clean } : { code: voice.code })
-        if (r === null) break
+        inFlight.current = `${voice.code}:${clean}`
+        const r = await play(inFlight.current, clean ? { code: voice.code, text: clean } : { code: voice.code })
+        if (!r || player.key !== inFlight.current) break
+        const audio = player.audio
         await untilStopped()
+        // 只有自然播放完成才轮到下一条。用户点停、改稿或离开时不再发起下一次试听。
+        if (!audio?.ended) break
       }
     } catch (e) {
       setError(`${e.message}`)
       onChanged?.()
     } finally {
+      inFlight.current = ''
       setRunning(false)
-      refresh()
+      if (!cancel.current) refresh()
     }
   }
   const stopAll = () => {
     cancel.current = true
     stopPlayer()
   }
-  const charge = plan?.charge ?? 0
+  const charge = current?.charge ?? 0
   return h('div', { 'data-voice-compare': '' },
     h('textarea', { value: text, rows: 2, onChange: (e) => setText(e.target.value), placeholder: L('写一句你的文案，用它来对比。不写就放免费样音', 'Type a line to compare with. Leave empty to play free samples'), style: { ...S.input, height: 'auto', padding: '6px 8px', resize: 'vertical', lineHeight: 1.5 } }),
     voices.map((voice) => h('div', { key: voice.code, style: { display: 'flex', alignItems: 'center', gap: 6 } },
@@ -115,8 +134,8 @@ export function CompareList({ voices, initialText, isDefault, onPick, pickLabel,
     h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, flexWrap: 'wrap' } },
       running
         ? h('button', { type: 'button', onClick: stopAll, style: S.button }, L('停止', 'Stop'))
-        : h('button', { type: 'button', onClick: playAll, disabled: !playable.length || Boolean(error), style: { ...S.primary, ...(!playable.length || error ? { opacity: 0.45, cursor: 'default' } : {}) } },
-            clean ? (charge ? L(`连续试听（约扣 ${charge} 字）`, `Play all (about ${charge} characters)`) : L('连续试听（不扣字）', 'Play all (free)')) : L('连续放样音（免费）', 'Play samples (free)')),
+        : h('button', { type: 'button', onClick: playAll, disabled: !playable.length || Boolean(error) || Boolean(clean && !current), style: { ...S.primary, ...(!playable.length || error ? { opacity: 0.45, cursor: 'default' } : {}) } },
+            clean && !current ? L('估算用量…', 'Estimating…') : clean ? (charge ? L(`连续试听（约扣 ${charge} 字）`, `Play all (about ${charge} characters)`) : L('连续试听（不扣字）', 'Play all (free)')) : L('连续放样音（免费）', 'Play samples (free)')),
       needText ? h('span', { style: S.muted }, L('没有样音的音色要写一句才能听', 'Voices without a sample need text')) : null,
       null),
     error ? h('div', { style: { fontSize: 12, color: T.danger, marginTop: 6, lineHeight: 1.5 } }, error) : null)

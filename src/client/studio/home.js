@@ -1,150 +1,233 @@
-// 首页：放素材（贴文字、拖文件），要求在 DSH 的输入框里跟 AI 说；也可以不经过 AI 直接做
-import { API, L, S, T, api, h, lang, useState } from '../core.js'
-import { play } from '../player.js'
-import { ASK_NOTE, Message, small, useAskAI } from './common.js'
+// 日常创作只有一个主操作。文字、导入文件和当前选择都留在会话内。
+import { L, S, api, h, pname, useEffect, useRef, useState, React } from '../core.js'
+import { Delivery } from '../settings/design.js'
+import { useDraftCost } from '../billing.js'
+import { confirmUsage } from '../confirm.js'
+import { play, player, stopPlayer, usePlayer } from '../player.js'
+import { ASK_NOTE, uploadFile, useAskAI } from './common.js'
+import { countChars, creationRequest, firstLine, inferFormat, mediaFile, textFile, currentVoice, startProduction } from './composition.js'
+import { docxText } from './docx.js'
 import { NewTranscript } from './listen.js'
-import { VoicePicker } from './voice-picker.js'
-import { WorksList } from './works.js'
+import { VoicePicker, useVoices } from './voice-picker.js'
+import { button, icon, orb } from './ui.js'
 
-const TEXT_EXT = /\.(txt|md|srt|vtt)$/i
-const MEDIA_EXT = /\.(mp3|wav|m4a|aac|flac|ogg|opus|amr|mp4|mov|mkv|webm|avi)$/i
-const INLINE_MAX = 3000 // 再长就传文件，只把路径给 AI
-
-const IDEAS = () => [
-  L('把这份文案配成沉稳的旁白，要字幕', 'Dub this script as a calm narration with subtitles'),
-  L('这本小说按角色做成有声书', 'Make this novel an audiobook with a voice per character'),
-  L('按这份字幕的时间重新配音', 'Re-voice this subtitle file on its timing'),
-  L('把这段录音转成文字，再整理成纪要', 'Transcribe this recording and write up the notes'),
-]
-
-async function upload(file) {
-  const res = await fetch(API, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/octet-stream', 'x-voice-upload-name': encodeURIComponent(file.name), 'x-dsh-voice-engine-lang': lang() }, body: file })
-  const data = await res.json().catch(() => ({}))
-  if (!data.ok) throw new Error(data.error || `HTTP ${res.status}`)
-  return data.file
+const sample = () => L('天还没亮，巷口的面馆就开门了。\n一碗热汤，几片葱花。\n这座城市的早晨，就从这一口开始。', 'Before dawn, the noodle shop on the corner opens its doors.\nA bowl of hot broth, a few chopped scallions.\nThe city wakes up with the first bite.')
+const duration = (ms) => {
+  const minutes = Math.ceil(ms / 60000)
+  if (minutes > 90) return L(`${(ms / 3600000).toFixed(1)} 小时`, `${(ms / 3600000).toFixed(1)} h`)
+  if (ms >= 60000) return L(`${minutes} 分钟`, `${minutes} min`)
+  return L(`${Math.ceil(ms / 1000)} 秒`, `${Math.ceil(ms / 1000)} s`)
 }
 
-const countChars = (t) => [...String(t)].filter((c) => !/\s/.test(c)).length
+function Estimate({ voice, chars, paid, limited, hasCost }) {
+  const [estimate, setEstimate] = useState(null)
+  useEffect(() => {
+    let active = true
+    setEstimate(null)
+    const timer = setTimeout(() => api('studioEstimate', { voice, chars }).then((r) => {
+      if (active) setEstimate(r)
+    }).catch(() => {}), 350)
+    return () => { active = false; clearTimeout(timer) }
+  }, [voice, chars])
+  const time = estimate?.etaMs ? duration(estimate.etaMs) : L('正在估算', 'estimating')
+  const audio = duration(estimate?.durationMs || chars * 240)
+  const cost = hasCost ? '' : paid ? L(`约 ${chars} 字付费额度`, `about ${chars} paid characters`) : limited ? L('限时免费', 'Limited free use') : L('免费', 'free')
+  return h('div', { className: 've-dim', style: { padding: '6px 0' } }, L(`制作耗时 ${time} · 成品约 ${audio}`, `Production ${time} · Audio about ${audio}`), cost ? ' · ' + cost : '')
+}
+
+const formats = () => [
+  ['project', L('普通配音', 'Dubbing')],
+  ['book', L('分章有声书', 'Audiobook')],
+  ['timed', L('按字幕时间配音', 'Subtitle timing')],
+]
+
+function Writer({ session, state, go, onOpen, chars, format }) {
+  usePlayer()
+  const { content, name, busy } = state
+  const update = session.update
+  const input = useRef(null)
+  const active = useRef(false)
+  useEffect(() => { active.current = true; return () => { active.current = false } }, [])
+  const [drag, setDrag] = useState(false)
+  const [picking, setPicking] = useState(false)
+  const { data, error } = useVoices()
+  const { provider, voice, ready, network, paid, limited } = currentVoice(data, state.voice)
+  const billing = useDraftCost({ provider, voice, content, format })
+  const preview = firstLine(content, format)
+  const engine = voice?.code.split(':')[0]
+  const controlled = ['ming', 'kokoro-onnx'].includes(engine)
+  const delivery = controlled && state.delivery?.engine === engine ? state.delivery.options : {}
+  const trialKey = `preview:${voice?.code}:${preview}:${JSON.stringify(delivery)}`
+  const playing = player.key === trialKey
+  const reset = { error: '', notice: '', unfinished: null }
+  const edit = (patch) => {
+    if (player.key.startsWith('preview:')) stopPlayer()
+    update({ ...reset, ...patch })
+  }
+  const take = async (f) => {
+    if (!f || session.read().busy) return
+    const text = textFile.test(f.name)
+    if (/\.doc$/i.test(f.name)) return update({ error: L('请把旧版 Word 文件另存为 .docx 后导入。', 'Save the old Word file as .docx before importing.') })
+    if (!text && !mediaFile.test(f.name)) return update({ error: L('请选择文字、字幕、音频或视频文件。', 'Choose text, subtitles, audio or video.') })
+    if (text && content.trim() && !window.confirm(L('用文件内容替换当前文稿？', 'Replace your current draft with this file?'))) return
+    update({ busy: 'upload', error: '', notice: '' })
+    try {
+      if (text) {
+        // 文字只在本地读取。不要把编辑前的旧路径交给 AI、字幕工程或有声书。
+        const word = /\.docx$/i.test(f.name)
+        const value = word ? await docxText(f).catch(() => {
+          throw new Error(L('无法读取 Word 正文。请使用未加密的 .docx，或另存为 TXT。', 'Could not read Word text. Use an unencrypted .docx or export to TXT.'))
+        }) : await f.text()
+        if (!value.trim()) throw new Error(L('文件里没有文字。', 'The file is empty.'))
+        edit({ content: value, name: f.name, format: '' })
+      } else {
+        const file = await uploadFile(f)
+        update({ file, mode: 'listen' })
+      }
+    } catch (e) {
+      update({ error: e.message })
+    } finally {
+      update({ busy: '' })
+    }
+  }
+  const listen = async () => {
+    if (playing) return stopPlayer()
+    if (!ready || !preview || busy) return
+    const trial = provider.id === 'xfyun' ? [...preview].length : countChars(preview)
+    if (paid && !confirmUsage(`${pname(provider)} · ${voice.name}`, trial, true, billing.conversion?.(trial))) return
+    update({ error: '', notice: '' })
+    try {
+      await play(trialKey, { code: voice.code, text: preview, ...delivery })
+      if (active.current) billing.afterPreview?.()
+    } catch (e) {
+      if (active.current && preview === firstLine(session.read().content, format)) update({ error: e.message })
+    }
+  }
+  const generate = async () => {
+    if (!ready || !chars || session.read().busy) return
+    // 预估尚未返回或无法解析时只建草稿，由服务端核定实际用量后再确认。
+    const amount = provider.id === 'xfyun' ? billing.billable ?? 0 : chars
+    const confirm = value => confirmUsage(pname(provider) + ' · ' + voice.name, value, false, billing.conversion?.(value))
+    if (paid && amount > 0 && !confirm(amount)) return
+    stopPlayer()
+    setPicking(false)
+    update({ ...reset, busy: 'create' })
+    let work
+    try {
+      const [action, body] = creationRequest({ content, name, format }, voice.code)
+      work = (await api(action, { ...body, ...delivery, draftOnly: true }, 600000)).work
+      if (!work?.id) throw new Error(L('未能找到刚创建的作品，请检查作品列表。', 'Check the works list for the new draft.'))
+      // 创建和提交分开。后者出错也要让用户能回到同一件作品，避免重复提交。
+      const result = await startProduction(work.id, paid && amount > 0, amount,
+        (request) => api('studioJobStart', request, 180000),
+        (value) => active.current && confirm(value))
+      if (result.needConfirm) {
+        const amount = result.paidChars ?? result.chars
+        return update({ unfinished: work, notice: L(`已保存文稿。还需确认 ${amount} 字付费额度。请打开作品继续。`, `Draft saved. Open the work to confirm ${amount} paid characters.`) })
+      }
+      if (!result.job?.id) throw new Error(L('未收到任务编号，请打开作品确认进度。', 'No task ID received. Open the work to check progress.'))
+      if (active.current && session.read().nav === 'create' && session.read().mode === 'text') onOpen(work)
+    } catch (e) {
+      update({ error: e.message, unfinished: work ?? null })
+    } finally {
+      update({ busy: '', version: session.read().version + 1 })
+    }
+  }
+  const voiceName = voice?.name || (data || error ? L('选择声音', 'Choose voice') : L('读取声音…', 'Loading…'))
+  const voiceLabel = voice ? [network ? L('联网', 'Online') : L('本机', 'Local'), paid ? L('收费', 'paid') : limited ? L('限时免费', 'Limited free use') : L('免费', 'free')].join(' · ') : ''
+  const long = format === 'book' || chars >= 10000
+  const prompt = format === 'timed' ? L('粘贴 SRT 或 VTT 字幕…', 'Paste SRT or VTT subtitles…') : L('粘贴文稿，或拖入 Word、文本、字幕、音频或视频…', 'Paste a script or drop Word, text, subtitles, audio or video…')
+  return h('div', { className: 've-card' + (drag ? ' ve-drag' : ''),
+    onDragOver: (e) => { e.preventDefault(); setDrag(true) },
+    onDragLeave: (e) => { if (!e.currentTarget.contains(e.relatedTarget)) setDrag(false) },
+    onDrop: (e) => { e.preventDefault(); setDrag(false); take(e.dataTransfer.files?.[0]) } },
+    h('div', { className: 've-write' },
+      h('textarea', {
+        'data-home-content': '', 'aria-label': L('配音文稿', 'Script'), rows: chars > 300 ? 7 : 3, placeholder: prompt,
+        value: content, readOnly: Boolean(busy), onChange: (e) => edit({ content: e.target.value, ...(!e.target.value ? { name: '', format: '' } : {}) }),
+      }),
+      h('div', { className: 've-row ve-tight' },
+        button(() => input.current?.click(), [icon('attach'), busy === 'upload' ? L('读取中…', 'Reading…') : L('导入文件', 'Import file')], 've-lite', { disabled: Boolean(busy) }),
+        h('input', { ref: input, hidden: true, type: 'file', accept: '.txt,.md,.docx,.srt,.vtt,audio/*,video/*', onChange: (e) => { take(e.target.files?.[0]); e.target.value = '' } }),
+        name ? h('span', { className: 've-dim ve-clip ve-grow', title: name }, name) : null,
+        h('div', { className: 've-row ve-edge ve-tight' },
+          h('span', { className: 've-dim' }, L(`${chars} 字`, `${chars} chars`), chars && !long && format !== 'timed' ? L(` · 约 ${duration(chars * 240)}`, ` · about ${duration(chars * 240)}`) : ''),
+          button(() => edit({ name: '', content: content ? '' : sample(), format: '' }), content ? L('清空', 'Clear') : L('试用示例', 'Try sample'), 've-lite', { disabled: Boolean(busy) }))),
+      long && voice && chars ? h(Estimate, { voice: voice.code, chars, paid, limited, hasCost: !!billing.display }) : null,
+      billing.display),
+    h('div', { className: 've-row ve-make', 'data-home-direct': '' },
+      h('div', { className: 've-row ve-tight' },
+        button(() => setPicking(!picking), [orb(), h('span', null, h('strong', null, voiceName),
+          voice ? h('span', { className: 've-dim ve-xs' }, '　', pname(provider)) : null), icon('down')], 've-voice',
+        { disabled: Boolean(busy), 'aria-expanded': picking, title: L('更换本次配音的声音', 'Change voice for this script') }),
+        button(listen, [icon(playing ? 'stop' : 'play'), playing ? L('停止', 'Stop') : L('试听首句', 'Preview')], 've-outline',
+          { 'data-home-preview': '', title: preview, disabled: !ready || !preview || Boolean(busy) })),
+      h('div', { className: 've-row ve-edge' },
+        h('span', { className: 've-dim' }, voiceLabel),
+        button(generate, busy === 'create' ? L('正在创建…', 'Creating…') : format === 'book' ? L('生成有声书', 'Create audiobook') : format === 'timed' ? L('按字幕配音', 'Dub subtitles') : L('生成配音', 'Generate'),
+          've-primary', { 'data-home-create': format, disabled: !ready || !chars || Boolean(busy) || Boolean(state.unfinished) }))),
+    controlled ? h('div', { className: 've-row', style: { flexWrap: 'wrap' } },
+      h(Delivery, { emotion: '', speed: 1, ...delivery, stepped: engine === 'ming', disabled: Boolean(busy),
+        onChange: patch => edit({ delivery: { engine, options: { ...delivery, ...patch } } }) }),
+      engine === 'ming' ? button(() => go('design'), L('声音设计', 'Voice design'), 've-lite ve-edge', { disabled: Boolean(busy) }) : null) : null,
+    picking ? h('div', { className: 've-make' },
+      h(VoicePicker, { compact: true, hidePreview: true, value: voice?.code || state.voice, onChange: (code) => edit({ voice: code }) }),
+      h('div', { className: 've-row ve-gap' },
+        button(() => edit({ voice: '' }), L('跟随默认', 'Follow default'), 've-lite', { disabled: !state.voice }),
+        button(() => go('voices'), L('管理默认声音', 'Manage default voice'), 've-lite'),
+        button(() => go('design'), L('声音设计', 'Voice design'), 've-lite'),
+        button(() => go('clone'), L('克隆声音', 'Clone voice'), 've-lite'),
+        button(() => setPicking(false), L('完成', 'Done'), 've-outline ve-edge'))) : null,
+    (data && !ready) || error ? h('div', { className: 've-row ve-make' },
+      h('span', { className: 've-dim ve-grow' }, error || provider?.reason || L('当前声音不可用，请换声音或检查服务。', 'This voice is unavailable. Choose another or check your services.')),
+      button(() => go('sources'), L('设置声音来源', 'Set up voices'), 've-outline')) : null)
+}
 
 export function HomePage(props) {
-  const { onOpen, version } = props
-  const ask = useAskAI(props)
-  const [content, setContent] = useState('') // 贴进来或读进来的文字
-  const [file, setFile] = useState(null) // { name, path, kind: 'text'|'media' }
-  const [busy, setBusy] = useState('')
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
-  const [voice, setVoice] = useState('')
-  const [drag, setDrag] = useState(false)
-
-  const take = async (f) => {
-    if (!f) return
-    setError('')
-    if (!TEXT_EXT.test(f.name) && !MEDIA_EXT.test(f.name)) return setError(L('只收文字（txt、md、srt、vtt）和音频、视频', 'Text, subtitles, audio or video only'))
-    setBusy('upload')
-    try {
-      const path = await upload(f)
-      setFile({ name: f.name, path, kind: TEXT_EXT.test(f.name) ? 'text' : 'media' })
-      if (TEXT_EXT.test(f.name) && f.size < 200_000 && !/\.(srt|vtt)$/i.test(f.name)) setContent(await f.text())
-    } catch (e) {
-      setError(e.message)
-    } finally {
-      setBusy('')
-    }
-    return undefined
-  }
-
-  /** 把素材（和一个常用说法）放进 DSH 输入框；用户补一句要求再发 */
-  const toAI = async (idea = '') => {
+  const { state, session, go, onOpen } = props
+  const { mode, busy, error, notice, content, name, file } = state
+  const update = session.update
+  const ask = useRef(null)
+  ask.current = useAskAI(props)
+  const active = useRef(false)
+  useEffect(() => { active.current = true; return () => { active.current = false } }, [])
+  const attach = async () => {
     const text = content.trim()
-    const parts = [
-      L('【声音工作台】用声音引擎帮我做：', '[Voice Studio] Use the voice engine to make this:'),
-      ...(file ? [L(`文件：${file.path}`, `File: ${file.path}`)] : []),
-    ]
-    if (text && (!file || file.kind !== 'text')) {
-      if (countChars(text) <= INLINE_MAX) parts.push(L('内容：', 'Content:'), text)
-      else {
-        // 太长：存成文件再给路径，免得塞满对话
-        setBusy('ai')
-        try {
-          parts.push(L(`内容在文件里：${await upload(new File([text], 'content.txt', { type: 'text/plain' }))}`, 'Content is in the file above'))
-        } catch (e) {
-          setBusy('')
-          return setError(e.message)
-        }
-      }
-    }
-    parts.push(L('先给我一张制作单（做成什么、怎么分角色、各用什么声音、免费还是收费、大概多长），我同意后再做。', 'First give me a production plan (what, roles, voices, free or paid, length); start after I agree.'))
-    parts.push(`${L('要求：', 'Request: ')}${idea}`)
-    const r = await ask(parts.join('\n'))
-    setBusy('')
-    setNotice(ASK_NOTE[r]())
-    return undefined
-  }
-
-  // —— 不经过 AI ——
-  const direct = async (what) => {
-    setBusy(what)
-    setError('')
-    setNotice('')
+    update({ busy: 'ai', error: '', notice: '' })
     try {
-      const text = content.trim()
-      if (what === 'read') {
-        const r = await api('studioSpeak', { text, voice, confirmed: true }, 180000)
-        if (r.needConfirm) return setError(L('太长了，建成配音工程再做', 'Too long; make a project instead'))
-        play(`work:${r.work.id}`, { work: r.work.id }).catch(() => {})
-        setNotice(L('读好了，在下面的最近作品里', 'Done; it is in recent work below'))
-      } else if (what === 'project') {
-        const r = await api('studioProjectCreate', { name: file?.name?.replace(/\.[^.]*$/, '') ?? '', text, voice }, 120000)
-        onOpen(r.work)
-      } else if (what === 'timed') {
-        const r = await api('studioTimedCreate', { file: file.path, voice }, 120000)
-        onOpen(r.work)
-      } else if (what === 'book') {
-        const name = file?.name?.replace(/\.[^.]*$/, '') || text.split('\n')[0].slice(0, 20) || L('有声书', 'Audiobook')
-        const r = await api('studioBookCreate', { name, text, narrator: voice }, 180000)
-        onOpen(r.work)
-      }
+      const parts = [L('请用声音引擎处理这份素材。先给出方案，等我确认后再制作。', 'Use the voice engine for this material. Propose a plan and wait for my approval.')]
+      if (mode === 'listen') parts.push(L(`文件：${file}`, `File: ${file}`))
+      else if (text.length > 3000) {
+        const path = await uploadFile(new File([text], /\.(srt|vtt)$/i.test(name) ? name : format === 'timed' ? 'script.srt' : 'script.txt', { type: 'text/plain' }))
+        parts.push(L(`文稿：${path}`, `Script: ${path}`))
+      } else parts.push(text)
+      if (!active.current) return
+      const result = await ask.current(parts.join('\n'))
+      update({ notice: ASK_NOTE[result]() })
     } catch (e) {
-      setError(e.message)
+      update({ error: e.message })
     } finally {
-      setBusy('')
+      update({ busy: '' })
     }
-    return undefined
   }
-
-  const hasText = content.trim().length > 0
-  const chars = countChars(content)
+  const modes = [['text', L('文字配音', 'Dubbing')], ['listen', L('文件转写', 'Transcribe')], ['record', L('实时录音', 'Record')]]
+  const chars = React.useMemo(() => countChars(content), [content])
+  const format = React.useMemo(() => state.format || inferFormat(content, name, chars), [state.format, content, name, chars])
+  const pending = mode === 'text' && state.unfinished
   return h('div', { 'data-studio-home': '' },
-    h('div', { onDragOver: (e) => { e.preventDefault(); setDrag(true) }, onDragLeave: () => setDrag(false), onDrop: (e) => { e.preventDefault(); setDrag(false); take(e.dataTransfer.files?.[0]) },
-      style: { border: `${drag ? 1.5 : 0.5}px ${drag ? 'dashed' : 'solid'} ${drag ? T.accent : T.field}`, borderRadius: 14, padding: '14px 16px', maxWidth: 820, margin: '8px auto 18px' } },
-    h('div', { style: { fontSize: 17, fontWeight: 650 } }, L('想做什么声音？', 'What do you want to make?')),
-    h('div', { style: { fontSize: 12.5, color: T.secondary, margin: '4px 0 10px', lineHeight: 1.6 } }, L('在下面的输入框里跟 AI 说要求。文案、小说、字幕、录音放这里，点「放进输入框」，AI 就拿得到。', 'Tell the AI what you want in the chat box below. Put the script, novel, subtitles or recording here and press "Add to chat".')),
-    h('textarea', { 'data-home-content': '', value: content, rows: hasText ? 6 : 3, onChange: (e) => setContent(e.target.value), placeholder: L('把文案、小说、剧本贴到这里，或者把文件拖进这个框（txt、字幕、录音、视频都行）', 'Paste the script or novel here, or drop a file into this box (text, subtitles, audio or video)'), style: { ...S.input, height: 'auto', padding: '9px 11px', fontSize: 13.5, lineHeight: 1.7, resize: 'vertical' } }),
-    h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, flexWrap: 'wrap' } },
-      h('button', { type: 'button', 'data-home-ask': '', disabled: Boolean(busy) || (!hasText && !file), onClick: () => toAI(), style: { ...S.primary, height: 32, padding: '0 16px', fontSize: 13.5, ...((busy || (!hasText && !file)) ? { opacity: 0.45 } : {}) } }, busy === 'ai' ? L('放进去…', 'Adding…') : L('放进输入框', 'Add to chat')),
-      h('label', { style: { ...S.button, height: 32, display: 'inline-flex', alignItems: 'center' } }, busy === 'upload' ? L('上传中…', 'Uploading…') : L('选文件', 'Choose file'),
-        h('input', { type: 'file', accept: '.txt,.md,.srt,.vtt,audio/*,video/*', style: { display: 'none' }, onChange: (e) => take(e.target.files?.[0]) })),
-      file ? h('span', { style: { fontSize: 12, color: T.secondary } }, `${file.name}${file.kind === 'text' && hasText ? L(`（${chars} 字）`, ` (${chars} chars)`) : ''}`, h('button', { type: 'button', onClick: () => { setFile(null); setContent('') }, style: { ...small(), height: 20, marginLeft: 6 } }, '×')) : hasText ? h('span', { style: { fontSize: 12, color: T.secondary } }, L(`${chars} 字`, `${chars} chars`)) : null,
-      h('div', { style: { flex: 1 } })),
-    h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 10 } },
-      IDEAS().map((idea) => h('button', { key: idea, type: 'button', 'data-home-idea': '', disabled: Boolean(busy), onClick: () => (hasText || file ? toAI(idea) : ask(idea).then((r) => setNotice(ASK_NOTE[r]()))), style: { ...small(), borderRadius: 13, color: T.secondary } }, idea))),
-    hasText ? h('div', { 'data-home-direct': '', style: { marginTop: 12, paddingTop: 10, borderTop: `0.5px solid ${T.border}` } },
-      h('div', { style: { fontSize: 12, color: T.secondary, marginBottom: 6 } }, L('不用 AI，直接做：', 'Or do it yourself:')),
-      h(VoicePicker, { value: voice, onChange: setVoice, compact: true }),
-      h('div', { style: { display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' } },
-        h('button', { type: 'button', disabled: Boolean(busy) || chars > 3000, onClick: () => direct('read'), style: small() }, busy === 'read' ? L('合成中…', 'Working…') : L('直接读出来', 'Read it now')),
-        h('button', { type: 'button', disabled: Boolean(busy), onClick: () => direct('project'), style: small() }, busy === 'project' ? L('创建中…', 'Creating…') : L('建成配音工程', 'Make a dubbing project')),
-        h('button', { type: 'button', disabled: Boolean(busy), onClick: () => direct('book'), style: small() }, busy === 'book' ? L('分章中…', 'Splitting…') : L('做成有声书', 'Make an audiobook')))) : null,
-    file && /\.(srt|vtt)$/i.test(file.name) ? h('div', { 'data-home-timed': '', style: { marginTop: 12, paddingTop: 10, borderTop: `0.5px solid ${T.border}` } },
-      h('div', { style: { fontSize: 12, color: T.secondary, marginBottom: 6 } }, L('不用 AI，直接按字幕时间配音（每条字幕一句，读不完的自动加快一点）：', 'Or voice it on the subtitle timing yourself:')),
-      h(VoicePicker, { value: voice, onChange: setVoice, compact: true }),
-      h('button', { type: 'button', disabled: Boolean(busy), onClick: () => direct('timed'), style: { ...small(), marginTop: 8 } }, busy === 'timed' ? L('创建中…', 'Creating…') : L('按字幕时间配音', 'Voice on subtitle timing'))) : null,
-    file?.kind === 'media' ? h('div', { style: { marginTop: 12, paddingTop: 10, borderTop: `0.5px solid ${T.border}` } },
-      h('div', { style: { fontSize: 12, color: T.secondary, marginBottom: 6 } }, L('不用 AI，直接转写：', 'Or transcribe it yourself:')),
-      h(NewTranscript, { key: file.path, initialFile: file.path, onDone: (id) => onOpen({ id, kind: 'transcript' }) })) : null,
-    h(Message, { error, notice })),
-    h('div', { style: { maxWidth: 820, margin: '0 auto' } },
-      h('div', { style: { ...S.title, marginBottom: 6 } }, L('作品', 'Your work')),
-      h(WorksList, { version, onOpen })))
+    h('div', { className: 've-row ve-modes', role: 'group', 'aria-label': L('创作方式', 'Create with') },
+      modes.map(([id, label]) => button(() => go(id), label, '', { key: id, 'data-mode': id, 'aria-pressed': mode === id, disabled: Boolean(busy) }))),
+    mode === 'record' ? null
+      : mode === 'listen' ? h(NewTranscript, { file, onFileChange: (path) => update({ file: path, error: '', notice: '' }), onDone: (id) => { if (active.current && session.read().mode === 'listen') onOpen({ id, kind: 'transcript' }) } })
+        : h(Writer, { ...props, chars, format }),
+    error || notice || pending ? h('div', { role: error ? 'alert' : 'status', className: 've-note' + (error ? ' ve-warn' : '') },
+      error || notice || L('文稿已保存。', 'Draft saved.'), pending ? button(() => onOpen(pending), L('打开作品', 'Open work'), 've-outline') : null) : null,
+    mode !== 'record' ? h('div', { className: 've-row ve-tight', style: { marginTop: 6 } },
+      mode === 'text' ? h('select', {
+        'aria-label': L('配音方式', 'Production format'), value: format, disabled: Boolean(busy),
+        onChange: (e) => update({ format: e.target.value, unfinished: null, error: '', notice: '' }),
+        style: { ...S.input, fontSize: 12.5, width: 'auto', border: 0, padding: '0 4px', cursor: 'pointer' },
+      }, formats().map(([id, label]) => h('option', { key: id, value: id }, label))) : null,
+      button(() => go('translate'), L('翻译配音', 'Translate'), 've-lite', { disabled: Boolean(busy) }),
+      (mode === 'text' ? content.trim() : file) ? button(attach, [icon('spark'), L('添加到对话', 'Add to chat')], 've-lite ve-edge', { 'data-home-ask': '', disabled: Boolean(busy) }) : null) : null)
 }

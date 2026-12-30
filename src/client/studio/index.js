@@ -1,115 +1,156 @@
-// 声音工作台：对话上方的一个页签（conversation.view）。声音引擎的所有界面都在这里，左边一条导航：
-//   作品（首页、作品页）· 转写（声音转文字）· 翻译（任何语言 → 另一种语言的声音）· 音色（音色库）· 克隆声音 · 声音来源（开通、登录、Key、下载）· 对外接口
-// 跟 AI 说话只用 DSH 原生输入框；工作台负责放素材、看、听、选句子、收改动单。
+// 工作台只接管对话页签的内容区。DSH 的输入框、会话、候选条都由宿主保留。
 import { VoiceLibrary } from '../library.js'
-import { L, T, api, h, useEffect, useState } from '../core.js'
-import { play, stopPlayer } from '../player.js'
+import { L, api, h, useEffect, useRef, useState } from '../core.js'
+import { stopPlayer } from '../player.js'
+import { DesignPage } from '../settings/design.js'
 import { MyVoicesCard } from '../settings/clone.js'
 import { SourcesPage } from '../settings/index.js'
 import { OutletCard } from '../settings/outlet.js'
 import { HomePage } from './home.js'
 import { OPEN_EVENT, takePendingOpen } from './open.js'
-import { ListenPage, TranscriptView } from './listen.js'
+import { Recording } from './recording.js'
+import { TranscriptView } from './listen.js'
 import { TranslatePage } from './translate.js'
 import { WorkPage } from './work.js'
+import { WorksList } from './works.js'
+import { firstLine, inferFormat, sessionState } from './composition.js'
+import { button, icon, orb, studioCss, tile } from './ui.js'
+import { useVoices } from './voice-picker.js'
 
 export const STUDIO_ID = 'dsh-voice-engine/studio'
 
-const NAV = () => [
-  { id: 'works', icon: '🎬', label: L('作品', 'Work') },
-  { id: 'listen', icon: '📝', label: L('转写', 'Transcribe') },
-  { id: 'translate', icon: '🌐', label: L('翻译', 'Translate') },
-  { id: 'voices', icon: '🎧', label: L('音色', 'Voices') },
-  { id: 'clone', icon: '🧬', label: L('克隆声音', 'Cloned voices') },
-  { id: 'sources', icon: '🔌', label: L('声音来源', 'Sources') },
-  { id: 'outlet', icon: '🔗', label: L('对外接口', 'Outlet') },
+const sections = () => [
+  ['voices', L('默认声音', 'Default voice'), '', 'voice'],
+  ['design', L('声音设计', 'Voice design'), L('用文字描述、试听并保存本机声音', 'Describe, audition and save local voices'), 'voice'],
+  ['clone', L('克隆声音', 'Cloned voices'), L('录制和管理已授权的声音', 'Record and manage licensed voices'), 'mic'],
+  ['sources', L('本机与在线服务', 'Local and online services'), L('声音来源、模型与账号', 'Sources, models and accounts'), 'gear'],
+  ['apps', L('已接入的应用', 'Connected apps'), L('查看与管理授权', 'Review access'), 'apps'],
+  ['files', L('文件与空间', 'Files and storage'), '', 'files'],
+  ['developer', L('开发者接入', 'Developer access'), L('插件服务与接入说明', 'Services and integration guide'), 'developer'],
+  ['outlet', L('对外接口', 'Local API'), L('本机 HTTP 服务与令牌', 'Local HTTP server and token'), 'audio'],
 ]
-// 切页签时工作台会重新挂上：记住在哪一页
-let lastNav = 'works'
-// 版本号读一次就够
-let versionOnce = null
-const loadVersion = () => (versionOnce ??= api('about').then((r) => r.version).catch(() => ''))
 
+function Settings({ go }) {
+  const [version, setVersion] = useState('')
+  const { data } = useVoices()
+  useEffect(() => { api('about').then((r) => setVersion(r.version)).catch(() => {}) }, [])
+  return h('div', null,
+    h('div', { className: 've-row' },
+      h('strong', { className: 've-title' }, L('设置', 'Settings')),
+      version ? h('span', { className: 've-dim ve-edge', 'data-studio-version': version }, L('声音引擎', 'Voice Engine'), ' v', version) : null),
+    h('div', { className: 've-card ve-gap', style: { padding: '4px 12px' } },
+      sections().map(([id, title, label, glyph]) => h('div', { className: 've-entry', key: id },
+        button(() => go(id), [
+          id === 'voices' ? orb() : tile(glyph),
+          h('span', { className: 've-grow' }, h('strong', null, title),
+            h('span', { className: 've-dim' }, id === 'voices' ? data?.default?.name : label)),
+          icon('arrow'),
+        ], 've-item', { 'data-nav': id })))))
+}
+
+// DSH 有时直接更换会话属性，用 key 隔离上一会话的输入、选区和未完成的请求。
 export function StudioView(props) {
-  const [open, setOpen] = useState(null) // 打开的作品
-  const [nav, setNavState] = useState(lastNav)
-  const setNav = (id) => { lastNav = id; setNavState(id) }
-  const [appVersion, setAppVersion] = useState('')
-  useEffect(() => { loadVersion().then(setAppVersion) }, [])
-  const [version, setVersion] = useState(0)
-  const sessionId = props.sessionId ? String(props.sessionId) : ''
-  const back = () => {
+  return h(StudioSession, { ...props, key: String(props.sessionId ?? props.session?.sessionId ?? '') })
+}
+
+function StudioSession(props) {
+  const sessionId = String(props.sessionId ?? props.session?.sessionId ?? '')
+  const [session] = useState(() => sessionState(sessionId))
+  const [state, setState] = useState(session.read)
+  const [restoring, setRestoring] = useState(() => sessionId && ['book', 'project'].includes(state.open?.kind))
+  const root = useRef(null)
+  const { nav, mode, open, version } = state
+  useEffect(() => session.observe(setState), [session])
+
+  const go = (to, work = null) => {
+    const old = session.read()
+    const patch = {}
+    if (['listen', 'record', 'text'].includes(to)) {
+      if (to !== old.mode) Object.assign(patch, { error: '', notice: '' })
+      patch.mode = to
+      to = 'create'
+    }
+    if (to === 'detail') patch.origin = old.nav === 'create' ? 'create' : 'works'
+    if (old.open && !work && sessionId) api('studioFocus', { sessionId }).catch(() => {})
     stopPlayer()
-    setOpen(null)
-    setVersion((n) => n + 1)
-    if (sessionId) api('studioFocus', { sessionId }).catch(() => {}) // 不看作品了：AI 那边的「正在看」也清掉
+    setRestoring(false)
+    session.update({ ...patch, nav: to, open: work, version: old.version + 1 })
+    if (root.current) root.current.scrollTop = 0
   }
-  const onOpen = (work) => {
-    if (work.kind === 'audio') return play(`work:${work.id}`, { work: work.id }).catch(() => {})
-    stopPlayer()
-    setNav('works')
-    setOpen(work)
-    return undefined
-  }
-  // 输入框上方状态条点「去看」：打开那件作品，滚到那张改动单
+  const onOpen = (work) => go('detail', work)
   useEffect(() => {
+    let timer
+    let active = true
     const take = () => {
-      const req = takePendingOpen()
-      if (req?.nav) return setNav(req.nav)
-      if (!req?.work) return undefined
-      stopPlayer()
-      setNav('works')
-      setOpen((cur) => (cur?.id === req.work ? cur : { id: req.work, kind: 'project' }))
+      const req = takePendingOpen(sessionId)
+      if (!req) return
+      clearTimeout(timer)
+      if (req.nav) return go(req.nav)
+      if (!req.work) return
+      const current = session.read().open
+      if (current?.id !== req.work) onOpen({ id: req.work, kind: 'project' })
       if (req.proposal) {
         let tries = 0
         const find = () => {
-          const el = document.querySelector(`[data-proposal="${CSS.escape(req.proposal)}"]`)
-          if (el) return el.scrollIntoView({ behavior: 'smooth', block: 'center' })
-          tries += 1
-          if (tries < 20) setTimeout(find, 150)
-          return undefined
+          const el = root.current?.querySelector(`[data-proposal="${CSS.escape(req.proposal)}"]`)
+          if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+          else if (++tries < 20) timer = setTimeout(find, 150)
         }
-        setTimeout(find, 100)
+        timer = setTimeout(find, 100)
       }
-      return undefined
     }
+    const before = session.read()
     take()
-    // 切去对话页签再切回来，页面是重新挂上的：接着打开刚才在看的作品
-    if (sessionId) {
-      api('studioActivity', { sessionId }, 8000).then((r) => {
-        const f = r?.focus
-        if (f?.work) setOpen((cur) => cur ?? { id: f.work, kind: f.kind, selected: f.selected, chapter: f.chapter })
-      }).catch(() => {})
-    }
+    // 只在用户没有新操作时恢复服务端选区，避免迟到的响应抢走文稿或覆盖深链接。
+    if (sessionId && before === session.read() && ((!before.version && !before.content && !before.file) || restoring)) {
+      api('studioActivity', { sessionId }, 8000).then(({ focus }) => {
+        if (!active || before !== session.read() || !focus?.work || (before.open && before.open.id !== focus.work)) return
+        session.update({ nav: 'detail', open: { id: focus.work, kind: focus.kind, selected: focus.selected, chapter: focus.chapter } })
+      }).catch(() => {}).finally(() => { if (active) setRestoring(false) })
+    } else setRestoring(false)
     window.addEventListener(OPEN_EVENT, take)
-    return () => window.removeEventListener(OPEN_EVENT, take)
+    return () => { active = false; clearTimeout(timer); window.removeEventListener(OPEN_EVENT, take) }
   }, [])
-  const worksPage = !open ? h(HomePage, { ...props, onOpen, version })
-    : open.kind === 'transcript' ? h(TranscriptView, { ...props, id: open.id, onBack: back, onOpen })
-      : h(WorkPage, { ...props, key: open.id, id: open.id, initialSelected: open.selected, initialChapter: open.chapter, onBack: back })
-  const page = nav === 'listen' ? h(ListenPage, props)
-    : nav === 'translate' ? h(TranslatePage, { ...props, onOpen })
-    : nav === 'voices' ? h(VoiceLibrary, props)
-    : nav === 'clone' ? h('div', { style: { maxWidth: 760 } }, h(MyVoicesCard, { open: true, onToggle: () => {} }))
-      : nav === 'sources' ? h(SourcesPage)
-        : nav === 'outlet' ? h('div', { style: { maxWidth: 760 } }, h(OutletCard, { open: true, onToggle: () => {} }))
-          : worksPage
-  const working = nav === 'works' && open // 作品页要宽：导航收成一列图标
-  const rail = h('nav', { 'data-studio-nav': nav, 'aria-label': L('声音工作台', 'Voice Studio'), style: { width: working ? 44 : 128, flexShrink: 0, position: 'sticky', top: 0, alignSelf: 'flex-start', display: 'flex', flexDirection: 'column', gap: 2, paddingTop: 2 } },
-    !working ? h('div', { style: { fontSize: 14.5, fontWeight: 700, padding: '2px 8px 8px' } }, L('声音工作台', 'Voice Studio')) : null,
-    NAV().map((item) => h('button', { key: item.id, type: 'button', 'data-nav': item.id, title: item.label, 'aria-current': nav === item.id ? 'page' : undefined,
-      onClick: () => { if (item.id === nav && item.id === 'works' && open) back(); else setNav(item.id) },
-      style: { display: 'flex', alignItems: 'center', gap: 8, height: 32, padding: working ? 0 : '0 8px', justifyContent: working ? 'center' : 'flex-start', border: 'none', borderRadius: 8, cursor: 'pointer', fontSize: 13, textAlign: 'left',
-        background: nav === item.id ? T.layer : 'transparent', color: nav === item.id ? T.text : T.secondary, fontWeight: nav === item.id ? 600 : 400 } },
-      h('span', { 'aria-hidden': true, style: { fontSize: 14 } }, item.icon),
-      working ? null : h('span', null, item.label))),
-    appVersion ? h('div', { 'data-studio-version': appVersion, title: L(`声音引擎 ${appVersion}`, `Voice Engine ${appVersion}`), style: { marginTop: 14, padding: working ? 0 : '0 8px', fontSize: 11, color: T.tertiary, textAlign: working ? 'center' : 'left', fontVariantNumeric: 'tabular-nums' } }, working ? `v${appVersion.split('.').slice(0, 2).join('.')}` : L(`声音引擎 v${appVersion}`, `Voice Engine v${appVersion}`)) : null)
-  // data-conversation-composer-overlay：告诉 DSH 这个页签自己滚动（同「轨迹」「统计」）。DSH 就把输入框浮在上面，
-  // 并用 --dsh-composer-height 告诉我们输入框现在多高：底部留出这么多，内容不会压在输入框底下
-  return h('div', { 'data-studio': '', 'data-conversation-composer-overlay': '', style: { height: '100%', overflowY: 'auto', boxSizing: 'border-box', padding: '14px 16px calc(var(--dsh-composer-height, 152px) + 24px)', color: T.text, fontSize: 13 } },
-    h('div', { style: { display: 'flex', gap: 14, maxWidth: 1320, margin: '0 auto' } },
-      rail,
-      h('div', { style: { flex: 1, minWidth: 0 } },
-        nav === 'works' && !open ? h('div', { style: { fontSize: 12, color: T.tertiary, margin: '4px 0 6px' } }, L('你说要什么，AI 来做；你听、你挑、你拍板', 'You say it, the AI makes it; you listen and decide')) : null,
-        page)))
+  const section = sections().find(([id]) => nav === id)
+  const current = section ? 'settings' : nav === 'detail' ? 'works' : nav === 'translate' ? 'create' : nav
+  const onBack = () => go(state.origin)
+  const common = { ...props, sessionId, go, session, state, onOpen, onBack, version }
+  const content = () => {
+    if (open) {
+      if (restoring) return h('div', { className: 've-dim' }, L('恢复选区…', 'Restoring selection…'))
+      const detail = { ...props, sessionId, key: open.id, id: open.id, onBack, onOpen }
+      return open.kind === 'transcript' ? h(TranscriptView, detail)
+        : h(WorkPage, { ...detail, initialSelected: open.selected, initialChapter: open.chapter })
+    }
+    if (nav === 'works') return h(WorksList, { version, onOpen, go, session })
+    if (nav === 'settings') return h(Settings, { go })
+    if (nav === 'translate') return h('div', null,
+      button(() => go('create'), [icon('back'), L('创作', 'Create')], 've-lite'),
+      h(TranslatePage, { ...props, onOpen, session, initialFile: mode === 'listen' ? state.file : '', initialText: mode === 'text' ? state.content : '' }))
+    if (!section) return h(HomePage, common)
+    const trial = firstLine(state.content, state.format || inferFormat(state.content, state.name, 0))
+    return h('div', { style: { maxWidth: 760, margin: '0 auto' } },
+      h('div', { className: 've-row', style: { marginBottom: 12 } },
+        button(() => go('settings'), [icon('back'), L('设置', 'Settings')], 've-lite'),
+        h('strong', { className: 've-title' }, section[1])),
+      nav === 'voices' ? h(VoiceLibrary, { ...props, initialText: trial, go })
+        : nav === 'design' ? h(DesignPage, { go, onUse: voice => { session.update({ voice, error: '', unfinished: null, delivery: null }); go('text') } })
+        : nav === 'clone' ? h(MyVoicesCard, { open: true, onToggle: () => {} })
+          : nav === 'outlet' ? h(OutletCard, { open: true, onToggle: () => {} })
+            : h(SourcesPage, { section: nav }))
+  }
+  const tab = (id, label) => button(() => go(id), label, id === 'settings' ? 've-lite ve-edge' : '', { 'data-nav': id, 'aria-current': current === id ? 'page' : undefined })
+  return h('div', { ref: root, 'data-studio': '', 'data-conversation-composer-overlay': '' },
+    h('style', null, studioCss),
+    h('div', { className: open ? 've-wrap ve-wide' : 've-wrap' },
+      h('div', { className: 've-row ve-head' },
+        h('div', { className: 've-row ve-brand' }, h('span', { className: 've-logo' }, icon('voice', 21)), L('声音工作台', 'Voice Studio')),
+        h('nav', { className: 've-row ve-tight', 'data-studio-nav': nav, 'aria-label': L('声音工作台', 'Voice Studio') },
+          tab('create', L('创作', 'Create')), tab('works', L('作品', 'Works'))),
+        tab('settings', [icon('gear'), L('设置', 'Settings')])),
+      h('div', { className: 've-main' },
+        nav === 'create' && mode === 'record' ? content() : null,
+        h(Recording, { ...common, visible: nav === 'create' && mode === 'record', onReturn: () => go('record'), onDone: () => session.update({ version: session.read().version + 1 }) }),
+        nav === 'create' && mode === 'record' ? null : content(),
+        nav === 'create' ? h(WorksList, { recent: true, version, onOpen, go, session }) : null)))
 }

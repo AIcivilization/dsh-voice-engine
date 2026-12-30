@@ -29,22 +29,25 @@ export const openChatTab = () => clickTab(CHAT_LABELS)
 // pendingOpen：{ work, proposal } 打开作品；{ nav } 切到工作台里的某一页（voices、clone、sources、outlet）
 export const OPEN_EVENT = 'dsh-voice-engine:open-work'
 let pendingOpen = null
-export function takePendingOpen() {
+export function takePendingOpen(sessionId) {
+  if (sessionId && pendingOpen?.sessionId && pendingOpen.sessionId !== sessionId) return null
   const r = pendingOpen
   pendingOpen = null
   return r
 }
 const notify = () => window.dispatchEvent(new CustomEvent(OPEN_EVENT))
 export function openWorkInStudio(work, proposal = null) {
-  pendingOpen = { work, proposal }
+  pendingOpen = { work, proposal, sessionId: currentSession() }
   const ok = openStudioTab()
   notify()
   return ok
 }
 /** 打开工作台的某一页；不在对话里就先开一个对话 */
 export async function openStudioAt(nav) {
-  pendingOpen = { nav }
+  const request = { nav, sessionId: currentSession() }
+  pendingOpen = request
   const r = await openStudioAnywhere()
+  if (pendingOpen === request && (r === 'none' || r === 'draft')) pendingOpen = null
   notify()
   return r
 }

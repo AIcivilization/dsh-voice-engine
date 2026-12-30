@@ -66,7 +66,7 @@ test('克隆合成：Ming 拿录音当参考；名字、编号都认；删掉后
   const { env, deps, ming } = await setup()
   const { profile } = await createProfile({ name: '张老师', wav: tone(10), text: '这是我的录音', consent: true }, env)
   const code = `ming:clone-${profile.id}`
-  assert.deepEqual(cloneCodes(profile.id), [code, `mimo:clone-${profile.id}`], 'Ming 和小米 MiMo 都能直接用这段录音')
+  assert.deepEqual(cloneCodes(profile.id, env), [code, `mimo:clone-${profile.id}`], 'Ming 和小米 MiMo 都能直接用这段录音')
   assert.equal(parseVoice('张老师').id, `clone-${profile.id}`)
   assert.ok(listAllVoices({ engine: 'ming' }).voices.some((v) => v.id === code && v.style === '克隆声音'))
   const r = await synthesizeAny({ voice: '张老师', text: '新的一句话', format: 'wav' }, deps)

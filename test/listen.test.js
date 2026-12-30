@@ -7,6 +7,8 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { compareToScript, diffText, explainOst, parseFfmpegDuration, planTranscribe, segmentsToCues, toPlainText, transcribe } from '../lib/listen.js'
 import { getState } from '../lib/config.js'
+import { addWork, getWork } from '../lib/works.js'
+import { probeMaterial } from '../lib/mix.js'
 import { findFfmpeg } from '../lib/speak.js'
 import { OstError, parseOstResult, signHeaders, uploadAudio } from '../lib/xf/ost.js'
 import { fakeSynth, makeEnv } from './helpers.js'
@@ -429,4 +431,33 @@ test('/voice-listen：短文件直接转；路径带空格；不知道时长先�
   assert.match(again.text, /未扣费|not charged/)
   assert.equal(fake.calls.create, 1)
   assert.equal((await commands['voice-listen'].handler(invocation(''))).kind, 'error')
+})
+
+test('重新导出已有转写不丢整理稿引用', async () => {
+  const ctx = await setup()
+  await transcribe({ file: ctx.file, engine: 'xfyun' }, ctx.deps)
+  const work = getState().works[0]
+  const summary = join(ctx.home, 'notes.txt')
+  const notes = join(ctx.home, 'notes.json')
+  await addWork({ ...work, files: { ...work.files, notes, summary } }, ctx.env)
+  await transcribe({ file: ctx.file, engine: 'xfyun' }, ctx.deps)
+  assert.equal(getWork(work.id).files.summary, summary)
+  assert.equal(getWork(work.id).files.notes, notes)
+  assert.equal(ctx.fake.calls.create, 1)
+})
+
+test('清单探测、转写提取及混音解码只交给 ffmpeg 本机文件和管道协议', { skip: process.platform === 'win32' }, async () => {
+  const ctx = await setup()
+  const bin = join(ctx.home, 'mock-ffmpeg')
+  const log = join(ctx.home, 'args.log')
+  await writeFile(bin, '#!/bin/sh\nif [ "$1" = "-version" ]; then exit 0; fi\nprintf "%s\\n" "$*" >> "' + log + '"\nexit 1\n', { mode: 0o700 })
+  const file = join(ctx.home, 'audio.m3u')
+  await writeFile(file, '#EXTM3U\n')
+  ctx.deps.findFfmpeg = async () => bin
+  await assert.rejects(transcribe({ file, engine: 'xfyun' }, ctx.deps), /提取不出音频/)
+  await probeMaterial(file, { ...ctx.env, FFMPEG_PATH: bin })
+  const calls = (await readFile(log, 'utf8')).trim().split('\n').filter((line) => line.includes(' -i '))
+  assert.equal(calls.length, 3)
+  for (const line of calls) assert.match(line, /-nostdin -protocol_whitelist file,pipe -i /)
+  assert.equal(ctx.fake.calls.upload, 0)
 })

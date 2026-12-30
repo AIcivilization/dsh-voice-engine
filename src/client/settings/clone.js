@@ -40,36 +40,69 @@ export async function toWav16k(blob) {
 export function useRecorder(maxMs, onDone) {
   const [recording, setRecording] = useState(false)
   const [ms, setMs] = useState(0)
-  const ref = useRef({})
+  const ref = useRef(null)
+  const done = useRef(onDone)
+  done.current = onDone
+
+  const release = (run) => {
+    clearInterval(run.timer)
+    run.stream?.getTracks().forEach((track) => track.stop())
+    run.stream = null
+  }
   const stop = () => {
-    try {
-      ref.current.rec?.state === 'recording' && ref.current.rec.stop()
-    } catch {
-      // 已经停了
+    const run = ref.current
+    if (!run) return
+    // 用户可以在系统授权框还没返回时取消。迟到的 stream 必须马上关闭。
+    if (!run.rec) {
+      ref.current = null
+      setRecording(false)
+    } else if (run.rec.state === 'recording') {
+      run.rec.stop()
+      release(run)
     }
   }
   const start = async () => {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })
-    const rec = new window.MediaRecorder(stream)
-    const chunks = []
-    const began = Date.now()
-    rec.ondataavailable = (e) => { if (e.data?.size) chunks.push(e.data) }
-    rec.onstop = () => {
-      clearInterval(ref.current.timer)
-      stream.getTracks().forEach((t) => t.stop())
-      setRecording(false)
-      onDone(new Blob(chunks, { type: rec.mimeType || 'audio/webm' }))
-    }
-    ref.current = { rec, timer: setInterval(() => {
-      const now = Date.now() - began
-      setMs(now)
-      if (now >= maxMs) stop()
-    }, 200) }
+    if (ref.current) return
+    const run = {}
+    ref.current = run
     setMs(0)
     setRecording(true)
-    rec.start()
+    try {
+      run.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })
+      if (ref.current !== run) return release(run)
+      const rec = new window.MediaRecorder(run.stream)
+      run.rec = rec
+      const chunks = []
+      rec.ondataavailable = (e) => { if (e.data?.size) chunks.push(e.data) }
+      rec.onstop = () => {
+        release(run)
+        if (ref.current !== run) return
+        ref.current = null
+        setRecording(false)
+        done.current(new Blob(chunks, { type: rec.mimeType || 'audio/webm' }))
+      }
+      rec.start()
+      const began = Date.now()
+      run.timer = setInterval(() => {
+        const now = Date.now() - began
+        setMs(now)
+        if (now >= maxMs) stop()
+      }, 200)
+    } catch (e) {
+      release(run)
+      if (ref.current !== run) return
+      ref.current = null
+      setRecording(false)
+      throw e
+    }
   }
-  useEffect(() => () => stop(), [])
+  useEffect(() => () => {
+    const run = ref.current
+    ref.current = null
+    if (!run) return
+    release(run)
+    if (run.rec?.state === 'recording') run.rec.stop()
+  }, [])
   return { recording, ms, start, stop }
 }
 
@@ -211,13 +244,17 @@ export function MyVoicesCard({ open, onToggle }) {
   const can = (info?.providers ?? []).length > 0
   const ready = Boolean(draft.name.trim() && audio && text.trim() && consent)
   const small = { ...S.button, height: 24, padding: '0 8px', fontSize: 12 }
-  const asVoice = (p) => ({ code: p.codes.find((c) => c.startsWith('ming:')) ?? p.codes[0] ?? `clone:${p.id}`, name: p.name, free: true, kind: 'local', status: p.codes.length ? 'ok' : 'unavailable', hasSample: false, trialText: L('你好，这是用我自己的声音合成的。', 'Hello, this is my own voice.'), gender: p.gender })
+  const asVoice = (p) => {
+    const local = info.providers.find(x => x.kind === 'local' && x.ready && p.codes.some(code => code.startsWith(x.id + ':')))
+    const code = p.codes.find(c => c.startsWith(local?.id + ':'))
+    return { code: code ?? 'clone:' + p.id, name: p.name + (local ? ' · ' + local.name : ''), free: true, kind: 'local', status: code ? 'ok' : 'unavailable', hasSample: false, trialText: L('你好，这是用我自己的声音合成的。', 'Hello, this is my own voice.'), gender: p.gender }
+  }
   const summary = !info ? '' : profiles.length ? L(`${profiles.length} 个`, `${profiles.length}`) : can ? L('录十几秒，就能用自己的声音', 'Record a few seconds to use your own voice') : L('现在没有能克隆的来源', 'No source can clone right now')
 
   return h('div', { 'data-voice-card': 'clone', style: S.card },
     h(CardHead, { title: L('克隆声音', 'Cloned voices'), open, onToggle, summary }),
     open && info ? h('div', { style: { marginTop: 10 } },
-      !can ? h('div', { style: { ...S.muted, marginBottom: 8 } }, L('克隆要一个能克隆的来源：本机 Ming（Apple 芯片的 Mac，免费）或火山引擎（收费），在「声音来源」里勾选。', 'Cloning needs a source that can clone: local Ming (Apple silicon Mac, free) or Volcengine (paid), ticked under Voice sources.')) : null,
+      !can ? h('div', { style: { ...S.muted, marginBottom: 8 } }, L('请先在本机与在线服务中启用支持克隆的来源，例如 Ming、MOSS Nano 或 VoxCPM2。', 'Enable a source with cloning support, such as Ming, MOSS Nano or VoxCPM2.')) : null,
       profiles.map((p) => h('div', { key: p.id, 'data-voice-profile': p.id },
         h('div', { style: { display: 'flex', alignItems: 'center', gap: 6 } },
           h('div', { style: { flex: 1, minWidth: 0 } }, h(VoiceRow, { voice: asVoice(p), compact: true })),
@@ -255,6 +292,6 @@ export function MyVoicesCard({ open, onToggle }) {
           h('input', { type: 'checkbox', checked: consent, onChange: (e) => setConsent(e.target.checked), style: { marginTop: 3 } }),
           h('span', { style: { fontSize: 12.5, lineHeight: 1.6 } }, info.consent)),
         h('button', { type: 'button', onClick: save, disabled: !ready || Boolean(busy), style: { ...S.primary, ...(!ready ? { opacity: 0.45, cursor: 'default' } : {}) } }, busy === 'save' ? L('保存中…', 'Saving…') : L('保存', 'Save')),
-        h('div', { style: { ...S.muted, marginTop: 6 } }, L('录音存在这台电脑上；本机 Ming 克隆不联网、不花钱。要训练到云端时会单独问你。', 'The recording stays on this computer; local Ming cloning is offline and free. Training on a cloud source is a separate step.'))) : null) : null,
+        h('div', { style: { ...S.muted, marginTop: 6 } }, L('录音保存在这台电脑上。Ming、MOSS Nano 和 VoxCPM2 在本机免费合成，可在选声时切换。', 'Recordings stay on your device. Switch between Ming, MOSS Nano and VoxCPM2 in the voice picker for free offline synthesis.'))) : null) : null,
     error ? h('div', { style: { ...S.muted, color: T.danger, marginTop: 8 } }, error) : null)
 }

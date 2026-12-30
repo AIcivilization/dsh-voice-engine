@@ -155,3 +155,33 @@ test('转写：没转写过的要先确认；打开结果按段给时间、说�
   const res = await post(handlers.audio, { work: work.id, file: 'source' })
   assert.equal(res.headers.get('content-type'), 'audio/wav')
 })
+
+test('讯飞转写确认绑定内容和选项，文件被同名替换时不上传，已完成可直接重读', async () => {
+  const { home, deps } = await setup()
+  const file = join(home, 'meeting.wav')
+  await writeFile(file, Buffer.alloc(3200))
+  const calls = []
+  const fixture = JSON.parse(await readFile(new URL('./fixtures/ost-result.json', import.meta.url), 'utf8'))
+  const fetchImpl = async (url) => {
+    const path = new URL(url).pathname
+    calls.push(path)
+    const data = path === '/file/upload' ? { code: 0, data: { url: 'https://x/audio' } }
+      : path === '/v2/ost/pro_create' ? { code: 0, data: { task_id: 'mock' } } : fixture
+    return { ok: true, text: async () => JSON.stringify(data) }
+  }
+  const { studioTranscribe } = createActions({ ...deps, fetchImpl })
+  const request = { file, engine: 'xfyun' }
+  const first = await studioTranscribe(request)
+  assert.equal(first.needConfirm, true)
+  assert.equal((await studioTranscribe({ ...request, confirmed: true })).needConfirm, true)
+  assert.equal((await studioTranscribe({ ...request, confirmed: true, key: first.key, speakers: true })).needConfirm, true)
+  await writeFile(file, Buffer.alloc(3200, 1))
+  const next = await studioTranscribe({ ...request, confirmed: true, key: first.key })
+  assert.equal(next.needConfirm, true)
+  assert.notEqual(first.key, next.key)
+  assert.equal(calls.length, 0)
+  const done = await studioTranscribe({ ...request, confirmed: true, key: next.key })
+  assert.equal(done.work.kind, 'transcript')
+  assert.equal((await studioTranscribe(request)).cached, true)
+  assert.deepEqual(calls, ['/file/upload', '/v2/ost/pro_create', '/v2/ost/query'])
+})

@@ -1,4 +1,5 @@
 // 声音工作台「声音来源」页：勾选来源、加声音来源、凭据卡片
+import { BalancePanel } from '../billing.js'
 import { library } from '../chat.js'
 import { API, GROUPS, L, S, T, ago, api, h, kindOf, pname, sourceListeners, tagsOf, useEffect, useState } from '../core.js'
 import { CardHead, DoctorResult } from './common.js'
@@ -120,8 +121,10 @@ export function EngineCard({ status, open, onToggle, settingsBusy, setSetting, o
       setBusy(false)
     }
   }
-  const list = info?.providers ?? []
-  const picked = list.filter((p) => p.on)
+  // 单独接入的本机软件不参加「全勾 / 全不勾」，已接入的仍计入可用来源。
+  const allSources = info?.providers ?? []
+  const list = allSources.filter((p) => p.setup?.type !== 'voicestudio')
+  const picked = allSources.filter((p) => p.on)
   const why = (p) => `${p.reason ?? L('用不了', 'Unavailable')}${p.fix ? `。${p.fix}` : ''}`
   const remove = async (p) => {
     if (removing !== p.id) return setRemoving(p.id) // 点两次才移除
@@ -172,8 +175,8 @@ export function EngineCard({ status, open, onToggle, settingsBusy, setSetting, o
   }
   const ready = picked.filter((p) => p.ready)
   const how = !info ? ''
-    : !picked.length ? L('一个来源都没勾选，声音引擎现在用不了。', 'No source is selected, so the voice engine cannot be used.')
-    : L(`勾选了 ${picked.length} 家，${ready.length} 家现在能用。AI、音色库和「对外接口」都只用勾选的。`, `${picked.length} selected, ${ready.length} ready. The AI, the voice library and the outlet use only these.`)
+    : !picked.length ? L('还没有启用声音来源。', 'No source is selected, so the voice engine cannot be used.')
+    : L(`已启用 ${picked.length} 个来源，${ready.length} 个现在能用。AI、音色库和「对外接口」只使用已启用的来源。`, `${picked.length} selected, ${ready.length} ready. The AI, the voice library and the outlet use only these.`)
   return h('div', { 'data-voice-card': 'engine', style: S.card },
     h(CardHead, { title: L('声音来源', 'Voice sources'), open, onToggle, summary: open ? L('收起', 'Collapse') : L('详细', 'Details') }),
     info ? h('div', { style: { marginBottom: 8 } }, GROUPS.map(group)) : null,
@@ -182,16 +185,19 @@ export function EngineCard({ status, open, onToggle, settingsBusy, setSetting, o
     info ? h('div', { style: S.muted }, how) : null,
     error ? h('div', { style: { ...S.muted, color: T.danger, marginTop: 8 } }, error) : null,
     open && info ? h('div', { style: { borderTop: `0.5px solid ${T.border}`, marginTop: 10, paddingTop: 10 } },
-      h('div', { style: { ...S.muted, marginBottom: 6 } }, L('勾选哪几家就只用哪几家：只要免费的，就在「收费」那组点「全不勾」。没勾的那家，AI、音色库和别的软件都不用。', 'Only the sources you tick are used: for free only, press None on the Paid group. An unticked source is not used by the AI, the voice library, or other software.')),
+      h('div', { style: { ...S.muted, marginBottom: 6 } }, L('只想使用免费声音，可以在「收费」组点「全不勾」。', 'To use only free voices, choose None in the Paid group.')),
       GROUPS.map((g) => list.filter(g.test).length ? h('div', { key: g.id, style: { marginTop: 6 } },
         h('div', { style: { fontSize: 12, fontWeight: 600, color: g.id === 'free' ? T.ok : T.text } }, g.title()),
         list.filter(g.test).map(line)) : null),
-      h('div', { style: { ...S.muted, margin: '10px 0' } }, L(`默认音色：${status.default.name}${status.default.chosen ? '' : '（自动选择）'}。在声音工作台的「音色」页里试听、对比、更换，或发 /voice-list 打开。`, `Default voice: ${status.default.name}${status.default.chosen ? '' : ' (automatic)'}. Listen, compare, and change it on the Voices page of the Voice Studio, or send /voice-list.`)),
+      h('div', { style: { ...S.muted, margin: '10px 0' } }, L(`默认音色：${status.default.name}${status.default.chosen ? '' : '（自动选择）'}。在设置的「默认声音」页里试听、对比、更换，或发 /voice-list 打开。`, `Default voice: ${status.default.name}${status.default.chosen ? '' : ' (automatic)'}. Listen, compare, and change it on the Voices page of the Voice Studio, or send /voice-list.`)),
       h('label', { style: { display: 'flex', gap: 8, alignItems: 'flex-start', marginBottom: 10, cursor: 'pointer' } },
         h('input', { type: 'checkbox', checked: status.settings.guard, disabled: settingsBusy, onChange: (e) => setSetting({ guard: e.target.checked }), style: { marginTop: 3 } }),
         h('span', null,
           h('div', null, L('语音需求优先用声音引擎', 'Use the voice engine first for speech')),
-          h('div', { style: S.muted }, L('AI 不去网上找别的产品，也不自己运行 edge-tts 等语音工具，只用这里勾选的来源。其他插件自己的功能不受影响。单个对话要放行，发 /voice-allow <名字>。', 'The AI will not look for other products or run tools like edge-tts itself; it uses only the sources ticked here. Other plugins keep working. To allow one in a conversation, send /voice-allow <name>.')))),
+          h('div', { style: S.muted }, L('DSH 对话优先用这里的声音，你也可以指定其他工具。', 'Prefer these voices in DSH chat. You can still request a different tool.')))),
+      status.settings.guard ? h('label', { style: { display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10 } },
+        h('input', { type: 'checkbox', checked: Boolean(status.settings.strictGuard), disabled: settingsBusy, onChange: e => setSetting({ strictGuard: e.target.checked }) }),
+        L('拦截 AI 对其他语音工具的调用（可用 /voice-allow 放行）', 'Block other speech tools for the AI (override with /voice-allow)')) : null,
       h('label', { style: { display: 'flex', gap: 8, alignItems: 'center' } },
         h('span', null, L('一次合成超过多少字先问我（收费来源）', 'Ask before synthesizing more than (paid sources)')),
         h('input', {
@@ -218,6 +224,7 @@ export function CredentialsCard({ provider, setup, open, onToggle, onStatus }) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [report, setReport] = useState(null)
+  const [accountVersion, setAccountVersion] = useState(0)
   const run = async (name, fn) => {
     setBusy(name)
     setError('')
@@ -234,6 +241,7 @@ export function CredentialsCard({ provider, setup, open, onToggle, onStatus }) {
   const save = () => run('save', async () => {
     const r = await api('saveCredentials', { provider: provider.id, ...form }, 60000)
     setForm(empty())
+    setAccountVersion(v => v + 1)
     onStatus(r.status)
     setReport(r.doctor)
     if (r.notice) setNotice(r.notice)
@@ -259,6 +267,7 @@ export function CredentialsCard({ provider, setup, open, onToggle, onStatus }) {
     h('input', { type: f.secret ? 'password' : 'text', autoComplete: 'off', spellCheck: false, value: form[f.key] ?? '', onChange: (e) => setForm({ ...form, [f.key]: e.target.value }), style: S.input }))
   return h('div', { 'data-voice-card': `creds-${provider.id}`, style: S.card },
     h(CardHead, { title: L(`${provider.name}：登录和 API Key`, `${pname(provider)}: sign-in and API key`), open, onToggle, summary: `${provider.on ? '' : L('没勾选 · ', 'not ticked · ')}${setup?.summary ?? ''}`, summaryColor: configured ? T.ok : T.secondary }),
+    configured && ['xfyun', 'mimo'].includes(provider.id) ? h(BalancePanel, { key: accountVersion, id: provider.id, open }) : null,
     open ? h('div', { style: { marginTop: 10 } },
       h('div', { style: { ...S.muted, marginBottom: 10 } },
         configured ? setup.detail : setup?.help,
@@ -330,57 +339,74 @@ export function InstallCard({ provider, open, onToggle, onStatus }) {
           h('div', { style: { ...S.muted, marginTop: 6 } }, L('可以关掉这一页，装好会自动能用。取消后再点安装，已经下好的不用重下。', 'You can leave this page. If you cancel, finished downloads are kept.')))
           : data.ready ? h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
             h('span', { style: { color: T.ok, fontSize: 12.5 } }, info.own ? L(`已装好：${info.where}`, `Installed at ${info.where}`) : L('这台电脑上已经装好了，直接能用', 'Already installed on this computer')),
-            info.own && typeof info.installed === 'boolean' && provider.id === 'ming' ? h('button', { type: 'button', onClick: remove, disabled: Boolean(busy), style: S.button, title: L('删掉本插件下载的程序和模型，释放约 2 GB', 'Remove the downloaded program and model (about 2 GB)') }, busy === 'remove' ? L('删除中…', 'Removing…') : L('删掉（释放空间）', 'Remove')) : null)
+            info.own && provider.kind === 'local' && info.sizeBytes ? h('button', { type: 'button', onClick: remove, disabled: Boolean(busy), style: S.button, title: L('删除模型文件，保留声音和作品', 'Remove model files and keep your voices and works') }, busy === 'remove' ? L('删除中…', 'Removing…') : L('删掉（释放空间）', 'Remove')) : null)
             : h('div', null,
-              h('button', { type: 'button', 'data-install': provider.id, onClick: install, disabled: Boolean(busy), style: { ...S.primary, height: 32, padding: '0 16px' } }, busy === 'install' ? L('开始…', 'Starting…') : provider.id === 'ming' ? L(`下载安装（约 ${gb((info.sizeBytes ?? 0) + 450e6)}）`, 'Download and install') : L('安装', 'Install')),
+              h('button', { type: 'button', 'data-install': provider.id, onClick: install, disabled: Boolean(busy), style: { ...S.primary, height: 32, padding: '0 16px' } }, busy === 'install' ? L('开始…', 'Starting…') : info.sizeBytes ? L(`下载安装（约 ${gb(info.sizeBytes + (info.runtimeBytes || 0))}）`, 'Download and install') : L('安装', 'Install')),
               data.reason ? h('div', { style: { ...S.muted, marginTop: 6 } }, data.reason) : null),
       info.error ? h('div', { style: { ...S.muted, color: T.danger, marginTop: 8 } }, info.error) : null) : null,
     error ? h('div', { style: { ...S.muted, color: T.danger, marginTop: 8 } }, error) : null)
 }
 
-/**
- * VoiceStudio：用户自己装的本机声音程序。没装给下载链接；装了没设置给「打开 VoiceStudio」；
- * 装好了说明「用到时自动在后台启动」，也能现在启动、刷新它里面的声音。
- */
+// 后端只返回本机已发现的软件。接入前不请求音色或运行状态。
 export function VoiceStudioCard({ provider, open, onToggle, onStatus }) {
-  const [data, setData] = useState(null)
+  const [info, setInfo] = useState(null)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
-  const call = async (what, timeout = 30000) => {
-    setBusy(what || 'load')
+  useEffect(() => {
+    if (!provider.on) { setInfo(null); return }
+    let current = true
+    api('voiceStudio').then((r) => {
+      if (!current) return
+      setInfo(r.info)
+      if (!r.info.installed) onStatus()
+      else sourceListeners.forEach((fn) => fn())
+    }).catch((e) => { if (current) setError(e.message) })
+    return () => { current = false }
+  }, [provider.on])
+  const call = async (what) => {
+    setBusy(what)
     setError('')
     try {
-      const r = await api('voiceStudio', { do: what }, timeout)
-      setData(r)
-      if (what) onStatus()
+      if (what === 'connect' || what === 'disconnect') {
+        await api('engineSettings', { sources: { [provider.id]: what === 'connect' } })
+      } else {
+        const r = await api('voiceStudio', { do: what }, what === 'start' ? 200000 : 30000)
+        setInfo(r.info)
+      }
+      await onStatus()
     } catch (e) {
       setError(e.message)
     } finally {
       setBusy('')
     }
   }
-  useEffect(() => { call('') }, [])
-  const info = data?.info ?? {}
-  const summary = !data ? '' : !info.installed ? L('还没装', 'Not installed') : info.setupRequired ? L('还没完成设置', 'Setup not finished') : info.running ? L(`运行中${info.voices ? ` · ${info.voices} 个自己的声音` : ''}`, 'Running') : L('装好了，用到时自动启动', 'Installed, starts when needed')
-  const link = (url, label) => h('a', { href: url, target: '_blank', rel: 'noopener noreferrer', style: { color: T.accent, fontSize: 12.5, textDecoration: 'underline' } }, `${label} ↗`)
+  if (info?.installed === false) return null
+  const button = (action, label, primary = false) => h('button', {
+    type: 'button', [`data-voicestudio-${action}`]: '', onClick: () => call(action),
+    disabled: Boolean(busy), style: primary ? S.primary : S.button,
+  }, busy === action ? L('请稍候…', 'Working…') : label)
+  const summary = info?.setupRequired ? L('待完成设置', 'Setup needed')
+    : info?.running ? L(`运行中 · ${info.voices} 个自定义声音`, `Running · ${info.voices} custom voices`)
+      : L('已接入', 'Connected')
   return h('div', { 'data-voice-card': 'voicestudio', style: S.card },
-    h(CardHead, { title: L('VoiceStudio：安装和启动', 'VoiceStudio: install and start'), open, onToggle, summary: `${provider.on ? '' : L('没勾选 · ', 'not ticked · ')}${summary}`, summaryColor: info.installed && !info.setupRequired ? T.ok : T.secondary }),
-    open && data ? h('div', { style: { marginTop: 10 } },
-      h('div', { style: { ...S.muted, marginBottom: 8, lineHeight: 1.6 } }, info.about),
-      !info.installed ? h('div', null,
-        h('div', { style: { fontSize: 12.5, lineHeight: 1.7, marginBottom: 8 } },
-          L('1. 下载安装 VoiceStudio；2. 打开一次，完成设置、下载模型；3. 回到这里勾选 VoiceStudio。', '1. Download and install VoiceStudio. 2. Open it once to finish setup and download a model. 3. Tick VoiceStudio here.')),
-        h('div', { style: { display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' } },
-          link(info.downloadUrl, L('下载 VoiceStudio', 'Download VoiceStudio')), link(info.homeUrl, L('官网', 'Website')),
-          h('button', { type: 'button', onClick: () => call('refresh'), disabled: Boolean(busy), style: S.button }, busy === 'refresh' ? L('检查中…', 'Checking…') : L('装好了，再检查一次', 'Installed — check again'))))
-        : h('div', null,
-          info.setupRequired ? h('div', { style: { fontSize: 12.5, marginBottom: 8 } }, L('VoiceStudio 还没完成设置：打开它一次，按提示下载模型。', 'VoiceStudio has not finished setup: open it once and download a model.')) : null,
-          info.running ? h('div', { style: { fontSize: 12.5, color: T.ok, marginBottom: 8 } }, L(`运行中${info.version ? `（版本 ${info.version}）` : ''}，地址 ${info.url}`, `Running at ${info.url}`)) : null,
+    !provider.on ? h('div', { style: { display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' } },
+      h('div', { style: { flex: '1 1 260px' } },
+        h('div', { style: S.title }, L('发现本机 VoiceStudio', 'VoiceStudio detected on this computer')),
+        h('div', { style: S.muted }, L('接入后可在 DSH 使用已有音色。合成时会按需在后台启动 VoiceStudio，文字留在本机。',
+          'Connect to use your existing voices in DSH. VoiceStudio starts in the background when needed. Text stays on this computer.'))),
+      button('connect', L('接入 VoiceStudio', 'Connect VoiceStudio'), true))
+      : h('div', null,
+        h(CardHead, { title: 'VoiceStudio', open, onToggle, summary, summaryColor: info?.setupRequired ? T.secondary : T.ok }),
+        open ? h('div', { style: { marginTop: 10 } },
+          h('div', { style: { ...S.muted, marginBottom: 8 } }, info?.setupRequired
+            ? L('打开 VoiceStudio 完成设置并下载模型，然后刷新音色。', 'Finish setup and download a model in VoiceStudio, then refresh voices.')
+            : L('可以在「默认声音」里试听已有音色。合成时按需在后台启动，断开后会保留原有音色和模型。',
+              'Preview your voices in Default voice. VoiceStudio starts when needed. Disconnecting keeps your voices and models.')),
           h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap' } },
-            !info.running && !info.setupRequired ? h('button', { type: 'button', 'data-voicestudio-start': '', onClick: () => call('start', 200000), disabled: Boolean(busy), style: S.primary }, busy === 'start' ? L('启动中…（第一次要加载模型）', 'Starting…') : L('现在在后台启动', 'Start in the background')) : null,
-            h('button', { type: 'button', onClick: () => call('open'), disabled: Boolean(busy), style: S.button }, L('打开 VoiceStudio 窗口', 'Open VoiceStudio')),
-            info.running ? h('button', { type: 'button', onClick: () => call('refresh'), disabled: Boolean(busy), style: S.button }, busy === 'refresh' ? L('刷新中…', 'Refreshing…') : L('刷新它里面的声音', 'Refresh its voices')) : null),
-          h('div', { style: { ...S.muted, marginTop: 8 } }, L('在 VoiceStudio 里克隆、设计的声音，会出现在「音色」页的 VoiceStudio 一栏。', 'Voices you clone or design in VoiceStudio show up under VoiceStudio on the Voices page.'))),
-      h('div', { style: { ...S.muted, marginTop: 10, fontSize: 11.5 } }, info.license)) : null,
+            info && !info.running && !info.setupRequired ? button('start', L('在后台启动', 'Start in background')) : null,
+            button('open', L('打开 VoiceStudio', 'Open VoiceStudio')),
+            button('refresh', L('刷新音色', 'Refresh voices')),
+            button('disconnect', L('断开接入', 'Disconnect'))),
+          info?.license ? h('div', { style: { ...S.muted, marginTop: 8 } }, info.license) : null) : null),
     error ? h('div', { style: { ...S.muted, color: T.danger, marginTop: 8, whiteSpace: 'pre-wrap' } }, error) : null)
 }
