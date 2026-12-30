@@ -39,7 +39,8 @@ function Settings({ go }) {
       h('strong', { className: 've-title' }, L('设置', 'Settings')),
       version ? h('span', { className: 've-dim ve-edge', 'data-studio-version': version }, L('声音引擎', 'Voice Engine'), ' v', version) : null),
     h('div', { className: 've-card ve-gap', style: { padding: '4px 12px' } },
-      sections().map(([id, title, label, glyph]) => h('div', { className: 've-entry', key: id },
+      sections().filter(([id]) => id === 'design' ? data?.guide?.canDesign : id === 'clone' ? data?.guide?.canClone : true)
+        .map(([id, title, label, glyph]) => h('div', { className: 've-entry', key: id },
         button(() => go(id), [
           id === 'voices' ? orb() : tile(glyph),
           h('span', { className: 've-grow' }, h('strong', null, title),
@@ -128,16 +129,31 @@ function StudioSession(props) {
       button(() => go('create'), [icon('back'), L('创作', 'Create')], 've-lite'),
       h(TranslatePage, { ...props, onOpen, session, initialFile: mode === 'listen' ? state.file : '', initialText: mode === 'text' ? state.content : '' }))
     if (!section) return h(HomePage, common)
+    const choose = (purpose, id) => {
+      session.update({ modelChoice: { purpose, id } })
+      go('sources')
+    }
+    const useVoice = (voice, patch = {}) => {
+      session.update({ voice, error: '', unfinished: null, delivery: null, ...patch })
+      go('text')
+    }
+    const useModel = (purpose, id, voice) => {
+      if (purpose === 'design' || purpose === 'clone') {
+        session.update({ modelChoice: { purpose, id } })
+        go(purpose)
+      } else useVoice(voice, { purpose, modelChoice: { purpose, id } })
+    }
+    const initial = state.modelChoice?.purpose === nav ? state.modelChoice.id : ''
     const trial = firstLine(state.content, state.format || inferFormat(state.content, state.name, 0))
     return h('div', { style: { maxWidth: 760, margin: '0 auto' } },
       h('div', { className: 've-row', style: { marginBottom: 12 } },
         button(() => go('settings'), [icon('back'), L('设置', 'Settings')], 've-lite'),
         h('strong', { className: 've-title' }, section[1])),
       nav === 'voices' ? h(VoiceLibrary, { ...props, initialText: trial, go })
-        : nav === 'design' ? h(DesignPage, { go, onUse: voice => { session.update({ voice, error: '', unfinished: null, delivery: null }); go('text') } })
-        : nav === 'clone' ? h(MyVoicesCard, { open: true, onToggle: () => {} })
+        : nav === 'design' ? h(DesignPage, { initial, choose, onUse: useVoice })
+        : nav === 'clone' ? h(MyVoicesCard, { open: true, initial, choose, onUse: useVoice, onToggle: () => {} })
           : nav === 'outlet' ? h(OutletCard, { open: true, onToggle: () => {} })
-            : h(SourcesPage, { section: nav }))
+            : h(SourcesPage, { section: nav, choice: state.modelChoice, onChoice: modelChoice => session.update({ modelChoice }), onUse: useModel }))
   }
   const tab = (id, label) => button(() => go(id), label, id === 'settings' ? 've-lite ve-edge' : '', { 'data-nav': id, 'aria-current': current === id ? 'page' : undefined })
   return h('div', { ref: root, 'data-studio': '', 'data-conversation-composer-overlay': '' },

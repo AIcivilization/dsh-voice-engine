@@ -1,11 +1,12 @@
 // 日常创作只有一个主操作。文字、导入文件和当前选择都留在会话内。
 import { L, S, api, h, pname, useEffect, useRef, useState, React } from '../core.js'
+import { purposes } from '../settings/models.js'
 import { Delivery } from '../settings/design.js'
 import { useDraftCost } from '../billing.js'
 import { confirmUsage } from '../confirm.js'
 import { play, player, stopPlayer, usePlayer } from '../player.js'
 import { ASK_NOTE, uploadFile, useAskAI } from './common.js'
-import { countChars, creationRequest, firstLine, inferFormat, mediaFile, textFile, currentVoice, startProduction } from './composition.js'
+import { countChars, creationRequest, draftPurpose, firstLine, inferFormat, mediaFile, textFile, currentVoice, startProduction } from './composition.js'
 import { docxText } from './docx.js'
 import { NewTranscript } from './listen.js'
 import { VoicePicker, useVoices } from './voice-picker.js'
@@ -51,7 +52,15 @@ function Writer({ session, state, go, onOpen, chars, format }) {
   const [drag, setDrag] = useState(false)
   const [picking, setPicking] = useState(false)
   const { data, error } = useVoices()
-  const { provider, voice, ready, network, paid, limited } = currentVoice(data, state.voice)
+  const auto = draftPurpose(format, content)
+  const purpose = state.purpose || auto
+  const { provider, voice, ready, network, paid, limited } = currentVoice(data, state.voice, purpose)
+  const guide = data?.guide
+  const recommended = guide?.models.find(m => m.id === guide.ranks[purpose]?.[0])
+  const models = task => {
+    update({ modelChoice: { purpose: task } })
+    go('sources')
+  }
   const billing = useDraftCost({ provider, voice, content, format })
   const preview = firstLine(content, format)
   const engine = voice?.code.split(':')[0]
@@ -93,7 +102,7 @@ function Writer({ session, state, go, onOpen, chars, format }) {
   const listen = async () => {
     if (playing) return stopPlayer()
     if (!ready || !preview || busy) return
-    const trial = provider.id === 'xfyun' ? [...preview].length : countChars(preview)
+    const trial = ['xfyun', 'moss-pro'].includes(provider.id) ? [...preview].length : countChars(preview)
     if (paid && !confirmUsage(`${pname(provider)} · ${voice.name}`, trial, true, billing.conversion?.(trial))) return
     update({ error: '', notice: '' })
     try {
@@ -106,7 +115,7 @@ function Writer({ session, state, go, onOpen, chars, format }) {
   const generate = async () => {
     if (!ready || !chars || session.read().busy) return
     // 预估尚未返回或无法解析时只建草稿，由服务端核定实际用量后再确认。
-    const amount = provider.id === 'xfyun' ? billing.billable ?? 0 : chars
+    const amount = ['xfyun', 'moss-pro'].includes(provider.id) ? billing.billable ?? 0 : chars
     const confirm = value => confirmUsage(pname(provider) + ' · ' + voice.name, value, false, billing.conversion?.(value))
     if (paid && amount > 0 && !confirm(amount)) return
     stopPlayer()
@@ -155,6 +164,15 @@ function Writer({ session, state, go, onOpen, chars, format }) {
           button(() => edit({ name: '', content: content ? '' : sample(), format: '' }), content ? L('清空', 'Clear') : L('试用示例', 'Try sample'), 've-lite', { disabled: Boolean(busy) }))),
       long && voice && chars ? h(Estimate, { voice: voice.code, chars, paid, limited, hasCost: !!billing.display }) : null,
       billing.display),
+    guide?.models.length ? h('div', { className: 've-row ve-make', 'data-draft-guide': purpose, style: { flexWrap: 'wrap' } },
+      h('label', { className: 've-dim' }, L('用途　', 'Use  '),
+        h('select', { style: { ...S.input, width: 'auto' }, value: state.purpose || '', disabled: !!busy,
+          onChange: e => edit({ purpose: e.target.value }) },
+        h('option', { value: '' }, L('自动 · ', 'Auto · ') + purposes()[auto]),
+        ['read', 'video', 'book', 'dialogue'].map(id => h('option', { key: id, value: id }, purposes()[id])))),
+      recommended ? h('span', { className: 've-dim' }, L('本机推荐 ', 'Recommended · '), recommended.name,
+        !recommended.ready ? L(' · 未安装', ' · Not installed') : !recommended.on ? L(' · 未启用', ' · Off') : '') : null,
+      button(() => models(purpose), L('选择本机模型', 'Choose local model'), 've-lite ve-edge', { disabled: !!busy })) : null,
     h('div', { className: 've-row ve-make', 'data-home-direct': '' },
       h('div', { className: 've-row ve-tight' },
         button(() => setPicking(!picking), [orb(), h('span', null, h('strong', null, voiceName),
@@ -175,8 +193,8 @@ function Writer({ session, state, go, onOpen, chars, format }) {
       h('div', { className: 've-row ve-gap' },
         button(() => edit({ voice: '' }), L('跟随默认', 'Follow default'), 've-lite', { disabled: !state.voice }),
         button(() => go('voices'), L('管理默认声音', 'Manage default voice'), 've-lite'),
-        button(() => go('design'), L('声音设计', 'Voice design'), 've-lite'),
-        button(() => go('clone'), L('克隆声音', 'Clone voice'), 've-lite'),
+        guide?.canDesign ? button(() => go('design'), L('声音设计', 'Voice design'), 've-lite') : null,
+        guide?.canClone ? button(() => go('clone'), L('克隆声音', 'Clone voice'), 've-lite') : null,
         button(() => setPicking(false), L('完成', 'Done'), 've-outline ve-edge'))) : null,
     (data && !ready) || error ? h('div', { className: 've-row ve-make' },
       h('span', { className: 've-dim ve-grow' }, error || provider?.reason || L('当前声音不可用，请换声音或检查服务。', 'This voice is unavailable. Choose another or check your services.')),

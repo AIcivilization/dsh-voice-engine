@@ -25,13 +25,13 @@ const examples = () => [
   [L('纪录片旁白', 'Narration'), L('一位中年男性，声音低沉温暖，语气沉稳，像在讲述一部自然纪录片。', 'A warm, low male voice, calm and measured, narrating a nature documentary.')],
   [L('分享好消息', 'Good news'), L('一位年轻女性，声音清亮，语气轻快，像在跟好朋友分享好消息。', 'A clear, bright female voice sharing exciting news with a friend.')],
 ]
-export function DesignPage({ go, onUse }) {
+export function DesignPage({ onUse, initial, choose }) {
   const [data, setData] = useState(null)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [sample, setSample] = useState(null)
   const [name, setName] = useState('')
-  const [draft, setDraft] = useState({ design: examples()[0][1], text: L('清晨，第一缕阳光照进山谷。远处的白鹭，正慢慢飞向湖面。', 'In the morning, light fills the valley. A flock of white birds flies gently towards the lake.'), emotion: '', speed: 1 })
+  const [draft, setDraft] = useState({ provider: initial, design: examples()[0][1], text: L('清晨，第一缕阳光照进山谷。远处的白鹭，正慢慢飞向湖面。', 'In the morning, light fills the valley. A flock of white birds flies gently towards the lake.'), emotion: '', speed: 1 })
   useEffect(() => {
     api('designInfo').then(setData).catch(e => setError(e.message))
   }, [])
@@ -60,7 +60,7 @@ export function DesignPage({ go, onUse }) {
     h('div', { style: S.card },
       h('div', { className: 've-row' },
         h('strong', null, L('描述想要的声音', 'Describe a voice')),
-        data ? h('select', { style: select, disabled: !!busy, value: provider?.id, 'aria-label': L('设计模型', 'Model'), onChange: e => edit({ provider: e.target.value, emotion: '', speed: 1 }) },
+        data?.providers.length ? h('select', { style: select, disabled: !!busy, value: provider?.id, 'aria-label': L('设计模型', 'Model'), onChange: e => edit({ provider: e.target.value, emotion: '', speed: 1 }) },
           data.providers.map(p => h('option', { key: p.id, value: p.id }, p.name))) : null),
       h('p', { style: S.muted }, L('在本机生成。保存后用这次样音作参考，换文稿时尽量保持音色。', 'Generated locally. The saved sample guides the voice on new scripts.')),
       provider?.on && provider.ready ? h('div', null,
@@ -75,7 +75,7 @@ export function DesignPage({ go, onUse }) {
           sample.problem ? h('div', { style: S.muted }, sample.problem) : h('div', { className: 've-row' },
             h('input', { value: name, maxLength: 20, placeholder: L('给声音起个名字', 'Voice name'), style: { ...S.input, flex: 1 }, onChange: e => setName(e.target.value) }),
             button(L('保存这版声音', 'Save voice'), () => run('designSave', { name, token: sample.token }), !name.trim(), true))) : null)
-        : data ? button(L('先在本机与在线服务中安装并启用模型', 'Install and enable a model in Settings'), () => go('sources')) : null,
+        : provider ? button(L('安装或启用所选模型', 'Install or enable model'), () => choose('design', provider.id)) : null,
       error ? h('p', { role: 'alert', style: { color: T.danger } }, error) : null),
     data?.designs.map(d => h('div', { key: d.id, style: S.card },
       h('div', { className: 've-row' }, h('strong', { className: 've-grow' }, d.name), data.providers.find(p => p.id === d.provider)?.name,

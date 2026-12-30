@@ -443,8 +443,8 @@ test('来源勾选：插件自己也只用勾选了的，默认音色跟着换',
 test('来源注册：三家各有方向和能力；加一家不用改别处，音色、勾选、对外开放、合成都认它', async () => {
   const { env, deps } = await setup()
   const registry = await import('../lib/engine/registry.js')
-  const expected = [['xfyun', 'cloud-paid'], ['edge', 'cloud-free'], ['ming', 'local'], ['moss', 'local'], ['kokoro-onnx', 'local'], ['voxcpm2', 'local'], ['voicestudio', 'local'], ['mimo', 'cloud-free'], ['deepseek', 'cloud-paid'], ['volc', 'cloud-paid']]
-  if (process.platform === 'win32' && process.arch === 'x64') expected.push(['windows', 'local'])
+  const expected = [['xfyun', 'cloud-paid'], ['edge', 'cloud-free'], ['ming', 'local'], ['moss', 'local'], ['kokoro-onnx', 'local'], ['voxcpm2', 'local'], ['voicestudio', 'local'], ['mimo', 'cloud-free'], ['deepseek', 'cloud-paid'], ['volc', 'cloud-paid'], ['moss-pro', 'cloud-paid']]
+  if (process.platform === 'win32' && process.arch === 'x64') expected.push(['windows', 'local'], ['qwen3-tts', 'local'])
   assert.deepEqual(registry.providers().map((p) => [p.id, p.kind]), expected)
   assert.equal(registry.hasCapability('xfyun', 'readings'), true)
   assert.equal(registry.hasCapability('edge', 'clone'), false)

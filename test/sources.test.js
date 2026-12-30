@@ -96,8 +96,34 @@ test('自己填任何 OpenAI 兼容服务；失败记下原因和次数；移除
   assert.deepEqual([stats.ok, stats.failed], [0, 1])
   assert.match(stats.failures[0].message, /server down/)
 
-  await updateSettings({ defaultVcn: `${def.id}:amy` }, env)
+  await updateSettings({ defaultVcn: `${def.id}:amy`, share: { [def.id]: true } }, env)
   await removeSource(def.id, env)
   assert.equal(getProvider(def.id), null)
   assert.equal(getState().settings.defaultVcn, '')
+  assert.equal(getState().settings.share[def.id], false)
+})
+
+test('自定义 API Key 可只保存或替换且不会触发合成，地址和失败记录不夹带密钥', async () => {
+  const { env, actions, calls } = await setup()
+  const input = { name: 'Demo', baseUrl: 'https://tts.example.com/v1', model: 'tts-1', apiKey: 'example-custom-key', voices: 'amy,bob', test: false }
+  for (const baseUrl of ['https://user:pass@example.com', 'https://example.com/v1?key=private', 'https://example.com/v1#secret']) {
+    await assert.rejects(actions.sourceAdd({ ...input, baseUrl }), /地址中不能包含/)
+  }
+  await assert.rejects(actions.sourceAdd({ ...input, apiKey: 'a b' }), /API Key/)
+  const saved = await actions.sourceAdd(input)
+  const provider = saved.added
+  assert.equal(saved.check, null)
+  assert.equal(saved.voices, 2)
+  const replaced = await actions.saveCredentials({ provider, apiKey: 'replacement-key', test: false })
+  assert.equal(replaced.doctor, null)
+  assert.equal(calls.length, 0)
+  const echo = async (_url, init) => {
+    assert.equal(init.headers.authorization, 'Bearer replacement-key')
+    return Response.json({ message: 'Error ' + init.headers.authorization }, { status: 500 })
+  }
+  const checked = await createActions({ env, fetchImpl: echo }).doctor({ provider })
+  assert.equal(checked.doctor.ok, false)
+  assert.match(checked.doctor.steps[0].detail, /已隐藏/)
+  assert.doesNotMatch(JSON.stringify([getState(), saved, replaced, checked, providerSummaries(env)]), /example-custom-key|replacement-key/)
+  assert.equal((await actions.clearCredentials({ provider })).status.setups[provider].configured, false)
 })

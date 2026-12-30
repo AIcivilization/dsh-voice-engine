@@ -8,7 +8,7 @@ import { CardHead, DoctorResult } from './common.js'
  * 加声音来源：这台电脑上发现的本机服务、目录里的几家（去拿 Key 的链接）、自己填任何 OpenAI 兼容的语音接口。
  * 加完马上合成一句试试，能出声才算加好。不会自动换来源：选定的音色一直用那一家。
  */
-export function AddSourcePanel({ onAdded, onClose }) {
+export function AddSourcePanel({ onAdded, onClose, customOnly = false }) {
   const [catalog, setCatalog] = useState(null)
   const [keys, setKeys] = useState({})
   const [busy, setBusy] = useState('')
@@ -16,8 +16,9 @@ export function AddSourcePanel({ onAdded, onClose }) {
   const [error, setError] = useState('')
   const [custom, setCustom] = useState({ name: '', baseUrl: '', model: '', apiKey: '', voices: '', free: false })
   useEffect(() => {
+    if (customOnly) return
     api('sourceCatalog', {}, 15000).then(setCatalog).catch((e) => setError(e.message))
-  }, [])
+  }, [customOnly])
   const add = async (what, body) => {
     setBusy(what)
     setError('')
@@ -25,8 +26,10 @@ export function AddSourcePanel({ onAdded, onClose }) {
     try {
       const r = await api('sourceAdd', body, 60000)
       setResult(r)
+      if (what === 'custom') setCustom(old => ({ ...old, apiKey: '' }))
+      else setKeys(old => ({ ...old, [what]: '' }))
       onAdded(r)
-      setCatalog(await api('sourceCatalog', {}, 15000))
+      if (!customOnly) setCatalog(await api('sourceCatalog', {}, 15000))
     } catch (e) {
       setError(e.message)
     } finally {
@@ -57,10 +60,10 @@ export function AddSourcePanel({ onAdded, onClose }) {
   const customReady = custom.name.trim() && /^https?:\/\//.test(custom.baseUrl.trim()) && custom.model.trim()
   return h('div', { 'data-voice-add-source': '', style: { borderTop: `0.5px solid ${T.border}`, marginTop: 10, paddingTop: 10 } },
     h('div', { style: { display: 'flex', alignItems: 'center', marginBottom: 4 } },
-      h('div', { style: { ...S.title, flex: 1, marginBottom: 0 } }, L('添加声音来源', 'Add a voice source')),
+      h('div', { style: { ...S.title, flex: 1, marginBottom: 0 } }, customOnly ? L('自定义 API Key', 'Custom API key') : L('添加声音来源', 'Add a voice source')),
       h('button', { type: 'button', onClick: onClose, style: small }, L('收起', 'Close'))),
     h('div', { style: S.muted }, L('加进来的来源和内置的一样用：勾选、选音色、给别的软件用。选定的音色一直用那一家，不会自动换。', 'Added sources work like the built-in ones. A chosen voice always stays with its source; nothing switches automatically.')),
-    !catalog ? h('div', { style: { ...S.muted, marginTop: 6 } }, error || L('读取中…', 'Loading…')) : h('div', null,
+    customOnly ? null : !catalog ? h('div', { style: { ...S.muted, marginTop: 6 } }, error || L('读取中…', 'Loading…')) : h('div', null,
       catalog.discovered.length ? h('div', { style: { ...box, background: 'transparent', border: `0.5px solid ${T.ok}` } },
         h('div', { style: { fontSize: 12.5, fontWeight: 600, color: T.ok, marginBottom: 4 } }, L('在这台电脑上发现了语音服务', 'Found speech services on this computer')),
         catalog.discovered.map((d) => h('div', { key: d.preset, style: { display: 'flex', alignItems: 'center', gap: 8, margin: '3px 0' } },
@@ -71,21 +74,28 @@ export function AddSourcePanel({ onAdded, onClose }) {
         return list.length ? h('div', { key: g.id, style: { marginTop: 8 } },
           h('div', { style: { fontSize: 12, fontWeight: 600, color: g.id === 'free' ? T.ok : T.text } }, g.title(), h('span', { style: { fontWeight: 400, color: T.secondary, marginLeft: 6 } }, g.note())),
           list.map(preset)) : null
-      }),
-      h('div', { style: { ...box, marginTop: 10 } },
-        h('div', { style: { fontSize: 13, fontWeight: 600, marginBottom: 2 } }, L('自己填：任何 OpenAI 兼容的语音服务', 'Your own: any OpenAI-compatible speech service')),
-        h('div', { style: { ...S.muted, marginBottom: 6 } }, L('只要它有 /audio/speech 接口。地址一般以 /v1 结尾；本机的服务可以不填 Key；音色不填会去问服务。', 'It needs an /audio/speech endpoint. The address usually ends with /v1; local services may need no key; leave voices empty to ask the service.')),
+      })),
+    h('div', { 'data-custom-key-form': '', style: { ...box, marginTop: 10 } },
+        h('div', { style: { fontSize: 13, fontWeight: 600, marginBottom: 2 } }, L('OpenAI 兼容的语音服务', 'OpenAI-compatible speech service')),
+        h('div', { style: { ...S.muted, marginBottom: 6 } }, L('MOSS Pro 请用下方专用卡片。其他兼容服务请填写基础地址，通常以 /v1 结尾。密钥保存在本机，调用时会发送到所填地址。音色留空时会查询服务的音色列表。', 'For MOSS Pro, use its card below. For other services, enter a base URL, usually ending in /v1. The key is kept locally and sent to this service. Blank voices trigger a voice list query.')),
         field('name', L('名字', 'Name'), L('比如「我的 TTS」', 'e.g. My TTS')),
         field('baseUrl', L('地址', 'Address'), 'https://api.example.com/v1'),
+        /^http:\/\//i.test(custom.baseUrl.trim()) && custom.apiKey ? h('div', { style: { ...S.muted, color: T.danger } },
+          L('HTTP 会明文传输密钥，在线服务请使用 HTTPS。', 'HTTP sends the key in plain text. Use HTTPS for online services.')) : null,
         field('model', L('模型', 'Model'), 'tts-1'),
         field('apiKey', 'API Key', L('本机服务可以不填', 'Optional for local services'), 'password'),
         field('voices', L('音色（逗号隔开）', 'Voices (comma separated)'), L('不填就去问服务', 'Empty: ask the service')),
         h('label', { style: { display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: T.secondary, margin: '2px 0 8px', cursor: 'pointer' } },
           h('input', { type: 'checkbox', checked: custom.free, onChange: (ev) => setCustom({ ...custom, free: ev.target.checked }) }),
           L('这个服务不收费（放进免费组）', 'This service is free (put it in the Free group)')),
-        h('button', { type: 'button', disabled: Boolean(busy) || !customReady, onClick: () => add('custom', custom), style: { ...S.primary, ...(!customReady ? { opacity: 0.45, cursor: 'default' } : {}) } }, busy === 'custom' ? L('添加中…', 'Adding…') : L('添加并试一下', 'Add and test')))),
-    result ? h('div', { style: { ...S.muted, marginTop: 8, color: result.check.ok ? T.ok : T.danger } },
-      result.check.ok ? L(`已添加「${result.name}」（${result.voices} 个音色），试合成成功。在上面勾选、在音色库里挑音色就能用。`, `Added ${result.name} (${result.voices} voices); test synthesis worked.`)
+        h('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap' } },
+          h('button', { type: 'button', 'data-custom-save': '', disabled: Boolean(busy) || !customReady, onClick: () => add('custom', { ...custom, test: false }), style: S.primary },
+            busy === 'custom' ? L('添加中…', 'Adding…') : L('保存，不试合成', 'Save without synthesis')),
+          h('button', { type: 'button', disabled: Boolean(busy) || !customReady, onClick: () => add('custom', custom), style: S.button },
+            L('保存并试读「你好」（可能收费）', 'Save and test (may incur a charge)')))),
+    result ? h('div', { style: { ...S.muted, marginTop: 8, color: result.check?.ok === false ? T.danger : T.ok } },
+      !result.check ? L(`已保存「${result.name}」，未调用合成。可以在下方更换或清除密钥。`, `Saved ${result.name} without synthesis. Manage its key below.`)
+        : result.check.ok ? L(`已添加「${result.name}」（${result.voices} 个音色），试合成成功。在上面勾选、在音色库里挑音色就能用。`, `Added ${result.name} (${result.voices} voices); test synthesis worked.`)
         : L(`已添加「${result.name}」，但试合成没成功：${result.check.steps[0]?.detail}${result.check.steps[0]?.fix ? `。${result.check.steps[0].fix}` : ''}。可以在下面的凭据里改 Key，或者移除重加。`, `Added ${result.name}, but the test failed: ${result.check.steps[0]?.detail}`)) : null,
     error ? h('div', { style: { ...S.muted, color: T.danger, marginTop: 8 } }, error) : null)
 }
@@ -159,7 +169,7 @@ export function EngineCard({ status, open, onToggle, settingsBusy, setSetting, o
     h('input', { type: 'checkbox', checked: p.on, disabled: busy, onChange: (ev) => change({ sources: { [p.id]: ev.target.checked } }), style: { margin: 0 } }),
     h('span', { style: { fontWeight: 500 } }, pname(p)),
     h('span', { style: { fontSize: 11, color: T.secondary } }, tagsOf(p)),
-    p.ready ? null : h('span', { style: { fontSize: 11, color: T.danger } }, L('现在用不了', 'unavailable')))
+    p.ready ? null : h('span', { style: { fontSize: 11, color: T.danger } }, p.kind === 'local' && p.setup?.installable ? L('待安装', 'Not installed') : L('现在用不了', 'unavailable')))
   // 一组：标题、全勾 / 全不勾、这一组的来源
   const group = (g) => {
     const members = list.filter(g.test)
@@ -180,8 +190,10 @@ export function EngineCard({ status, open, onToggle, settingsBusy, setSetting, o
   return h('div', { 'data-voice-card': 'engine', style: S.card },
     h(CardHead, { title: L('声音来源', 'Voice sources'), open, onToggle, summary: open ? L('收起', 'Collapse') : L('详细', 'Details') }),
     info ? h('div', { style: { marginBottom: 8 } }, GROUPS.map(group)) : null,
-    info && !adding ? h('button', { type: 'button', onClick: () => setAdding(true), 'data-voice-add': '', style: { ...S.button, height: 26, fontSize: 12, marginBottom: 6 } }, L('+ 添加声音来源', '+ Add a voice source')) : null,
-    adding ? h(AddSourcePanel, { onClose: () => setAdding(false), onAdded: (r) => { setInfo((old) => ({ ...old, providers: r.providers })); onChanged?.(); sourceListeners.forEach((fn) => fn()) } }) : null,
+    info && !adding ? h('button', { type: 'button', onClick: () => setAdding('catalog'), 'data-voice-add': '', style: { ...S.button, height: 26, fontSize: 12, marginBottom: 6 } }, L('+ 添加声音来源', '+ Add a voice source')) : null,
+    info && !adding ? h('button', { type: 'button', 'data-custom-key': '', style: { ...S.button, marginLeft: 6 }, onClick: () => setAdding('custom') },
+      L('+ 自定义 API Key', '+ Custom API key')) : null,
+    adding ? h(AddSourcePanel, { customOnly: adding === 'custom', onClose: () => setAdding(false), onAdded: (r) => { setInfo((old) => ({ ...old, providers: r.providers })); onChanged?.(); sourceListeners.forEach((fn) => fn()) } }) : null,
     info ? h('div', { style: S.muted }, how) : null,
     error ? h('div', { style: { ...S.muted, color: T.danger, marginTop: 8 } }, error) : null,
     open && info ? h('div', { style: { borderTop: `0.5px solid ${T.border}`, marginTop: 10, paddingTop: 10 } },
@@ -217,6 +229,7 @@ export function EngineCard({ status, open, onToggle, settingsBusy, setSetting, o
  * setup 是接口给的这一家的情况：{ configured, summary, detail, help, problem, canClear }
  */
 export function CredentialsCard({ provider, setup, open, onToggle, onStatus }) {
+  const moss = provider.id === 'moss-pro'
   const fields = provider.setup?.fields ?? []
   const empty = () => Object.fromEntries(fields.map((f) => [f.key, '']))
   const [form, setForm] = useState(empty)
@@ -229,6 +242,7 @@ export function CredentialsCard({ provider, setup, open, onToggle, onStatus }) {
     setBusy(name)
     setError('')
     setNotice('')
+    setReport(null)
     try {
       await fn()
     } catch (e) {
@@ -239,7 +253,7 @@ export function CredentialsCard({ provider, setup, open, onToggle, onStatus }) {
   }
   const filled = provider.setup?.optional ? fields.some((f) => String(form[f.key] ?? '').trim()) : fields.every((f) => String(form[f.key] ?? '').trim())
   const save = () => run('save', async () => {
-    const r = await api('saveCredentials', { provider: provider.id, ...form }, 60000)
+    const r = await api('saveCredentials', { provider: provider.id, ...form, ...(moss ? { enable: true } : provider.custom ? { test: false } : {}) }, 60000)
     setForm(empty())
     setAccountVersion(v => v + 1)
     onStatus(r.status)
@@ -259,6 +273,7 @@ export function CredentialsCard({ provider, setup, open, onToggle, onStatus }) {
   const clear = () => run('clear', async () => {
     const r = await api('clearCredentials', { provider: provider.id })
     onStatus(r.status)
+    setForm(empty())
     setReport(null)
   })
   const configured = Boolean(setup?.configured)
@@ -275,10 +290,13 @@ export function CredentialsCard({ provider, setup, open, onToggle, onStatus }) {
         setup?.links?.length ? h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 4 } },
           setup.links.map((link) => h('a', { key: link.url, href: link.url, target: '_blank', rel: 'noopener noreferrer', 'data-voice-link': '', style: { color: T.accent, fontSize: 12.5, textDecoration: 'underline', cursor: 'pointer' } }, `${link.label} ↗`))) : null,
         setup?.problem ? h('div', { style: { color: T.danger } }, setup.problem) : null),
-      fields.map(field),
+      moss && setup?.fromEnv ? null : fields.map(field),
       h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 8 } },
-        h('button', { type: 'button', onClick: save, disabled: Boolean(busy) || !filled, style: { ...S.primary, ...(!filled ? { opacity: 0.45, cursor: 'default' } : {}) } }, busy === 'save' ? L('检测中…', 'Checking…') : L('保存并检测', 'Save and check')),
-        h('button', { type: 'button', onClick: check, disabled: Boolean(busy), style: S.button }, busy === 'check' ? L('检测中…', 'Checking…') : L('检测', 'Check')),
+        moss && setup?.fromEnv ? null : h('button', { type: 'button', onClick: save, disabled: Boolean(busy) || !filled, style: { ...S.primary, ...(!filled ? { opacity: 0.45, cursor: 'default' } : {}) } }, busy === 'save' ? L('保存中…', 'Saving…') : moss ? L('验证并启用', 'Verify and enable') : provider.custom ? L('保存密钥，不试读', 'Save key without synthesis') : L('保存并检测', 'Save and check')),
+        !moss || configured ? h('button', { type: 'button', onClick: check, disabled: Boolean(busy), style: S.button }, busy === 'check' ? L('检测中…', 'Checking…') : moss ? L('同步公开音色', 'Sync public voices') : provider.custom ? L('试读检测（可能收费）', 'Test (may incur a charge)') : L('检测', 'Check')) : null,
+        moss && configured && !provider.on && provider.ready ? h('button', { type: 'button', disabled: !!busy, style: S.button,
+          onClick: () => run('enable', async () => { await api('engineSettings', { sources: { [provider.id]: true } }); await onStatus() }) },
+          L('启用', 'Enable')) : null,
         configured && provider.setup?.actions?.includes('scan') ? h('button', { type: 'button', onClick: scan, disabled: Boolean(busy), style: S.button, title: L('未授权的音色不扣量，可用的每个合成两个字', 'Unlicensed voices are free to test. Ready ones use two characters each') }, busy === 'scan' ? L('扫描中，约一分钟…', 'Scanning, about a minute…') : L('找出能用的音色', 'Find ready voices')) : null,
         configured && setup.canClear ? h('button', { type: 'button', onClick: clear, disabled: Boolean(busy), style: S.button }, L('清除凭据', 'Clear credentials')) : null),
       h(DoctorResult, { report })) : null,
@@ -288,12 +306,17 @@ export function CredentialsCard({ provider, setup, open, onToggle, onStatus }) {
 }
 
 /** 本机来源的安装卡片（Ming、Edge）：装没装、下载安装（带进度、能取消）、删掉本插件装的 */
-export function InstallCard({ provider, open, onToggle, onStatus }) {
+export function InstallCard({ provider, open, onToggle, onStatus, embedded }) {
+  const [cpuOnly, setCpuOnly] = useState(false)
   const [data, setData] = useState(null)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const load = () => api('installInfo', { provider: provider.id }).then((r) => { setData(r); return r }).catch((e) => { setError(e.message); return null })
-  useEffect(() => { load() }, [provider.id])
+  useEffect(() => {
+    let active = true
+    load().then(r => { if (active && r && r.ready !== provider.ready) onStatus() })
+    return () => { active = false }
+  }, [provider.id])
   const installing = data?.info?.installing
   // 正在装：每秒看一次进度，装完刷新设置页
   useEffect(() => {
@@ -316,7 +339,7 @@ export function InstallCard({ provider, open, onToggle, onStatus }) {
     }
   }
   const install = () => run('install', async () => {
-    const r = await api('install', { provider: provider.id }, 600000)
+    const r = await api('install', { provider: provider.id, cpuOnly }, 600000)
     await load()
     if (r.status?.ready) onStatus()
   })
@@ -324,12 +347,16 @@ export function InstallCard({ provider, open, onToggle, onStatus }) {
   const remove = () => run('remove', async () => { setData(await api('uninstall', { provider: provider.id }, 120000)); onStatus() })
   const info = data?.info ?? {}
   const pct = installing?.total ? Math.floor((installing.done / installing.total) * 100) : null
-  const gb = (n) => `${(n / 1e9).toFixed(2)} GB`
+  const gb = n => n < 1e9 ? Math.round(n / 1e6) + ' MB' : (n / 1e9).toFixed(2) + ' GB'
+  const downloadSize = gb((info.remainingBytes ?? info.sizeBytes ?? 0) + ((cpuOnly ? info.cpuBytes : info.runtimeBytes) || 0))
   const summary = !data ? '' : installing ? L(`安装中：${installing.step}${pct !== null ? ` ${pct}%` : ''}`, `Installing: ${pct ?? ''}%`) : data.ready ? L('已装好，能用', 'Installed') : info.supported === false ? info.unsupported : L('还没装', 'Not installed')
-  return h('div', { 'data-voice-card': `install-${provider.id}`, style: S.card },
-    h(CardHead, { title: L(`${provider.name}：安装`, `${pname(provider)}: install`), open, onToggle, summary: `${provider.on ? '' : L('没勾选 · ', 'not ticked · ')}${summary}`, summaryColor: data?.ready ? T.ok : T.secondary }),
+  return h('div', { 'data-voice-card': `install-${provider.id}`, style: embedded ? {} : S.card },
+    embedded ? null : h(CardHead, { title: L(`${provider.name}：安装`, `${pname(provider)}: install`), open, onToggle, summary: `${provider.on ? '' : L('没勾选 · ', 'not ticked · ')}${summary}`, summaryColor: data?.ready ? T.ok : T.secondary }),
     open && data ? h('div', { style: { marginTop: 10 } },
       info.about ? h('div', { style: { ...S.muted, marginBottom: 8 } }, info.about) : null,
+      info.backend && !data.ready && !installing && info.backend !== 'cpu' ? h('label', { style: { ...S.muted, display: 'block', marginBottom: 8 } },
+        h('input', { type: 'checkbox', checked: cpuOnly, disabled: !!busy, onChange: e => setCpuOnly(e.target.checked) }),
+        L('仅用 CPU，跳过 ' + info.backend.toUpperCase() + ' 加速组件', 'CPU only, skip ' + info.backend.toUpperCase())) : null,
       info.supported === false ? h('div', { style: { ...S.muted, color: T.danger } }, info.unsupported)
         : installing ? h('div', null,
           h('div', { style: { fontSize: 12.5, marginBottom: 6 } }, installing.step, pct !== null ? `：${gb(installing.done)} / ${gb(installing.total)}` : ''),
@@ -338,11 +365,14 @@ export function InstallCard({ provider, open, onToggle, onStatus }) {
           h('button', { type: 'button', onClick: cancel, disabled: Boolean(busy), style: S.button }, L('取消', 'Cancel')),
           h('div', { style: { ...S.muted, marginTop: 6 } }, L('可以关掉这一页，装好会自动能用。取消后再点安装，已经下好的不用重下。', 'You can leave this page. If you cancel, finished downloads are kept.')))
           : data.ready ? h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' } },
-            h('span', { style: { color: T.ok, fontSize: 12.5 } }, info.own ? L(`已装好：${info.where}`, `Installed at ${info.where}`) : L('这台电脑上已经装好了，直接能用', 'Already installed on this computer')),
+            h('span', { style: { color: T.ok, fontSize: 12.5 } }, info.own ? embedded ? L('已安装', 'Installed') + (info.backend ? ' · ' + info.backend.toUpperCase() : '') : L(`已装好：${info.where}`, `Installed at ${info.where}`) : L('这台电脑上已经装好了，直接能用', 'Already installed on this computer')),
             info.own && provider.kind === 'local' && info.sizeBytes ? h('button', { type: 'button', onClick: remove, disabled: Boolean(busy), style: S.button, title: L('删除模型文件，保留声音和作品', 'Remove model files and keep your voices and works') }, busy === 'remove' ? L('删除中…', 'Removing…') : L('删掉（释放空间）', 'Remove')) : null)
             : h('div', null,
-              h('button', { type: 'button', 'data-install': provider.id, onClick: install, disabled: Boolean(busy), style: { ...S.primary, height: 32, padding: '0 16px' } }, busy === 'install' ? L('开始…', 'Starting…') : info.sizeBytes ? L(`下载安装（约 ${gb(info.sizeBytes + (info.runtimeBytes || 0))}）`, 'Download and install') : L('安装', 'Install')),
-              data.reason ? h('div', { style: { ...S.muted, marginTop: 6 } }, data.reason) : null),
+              h('button', { type: 'button', 'data-install': provider.id, onClick: install, disabled: Boolean(busy), style: { ...S.primary, height: 32, padding: '0 16px' } }, busy === 'install' ? L('开始…', 'Starting…') : info.sizeBytes ? L(`下载安装（约 ${downloadSize}）`, 'Download · ' + downloadSize) : L('安装', 'Install')),
+              data.reason && !embedded ? h('div', { style: { ...S.muted, marginTop: 6 } }, data.reason) : null),
+      info.partial && !data.ready && !installing ? h('button', {
+        type: 'button', style: { ...S.button, marginTop: 8 }, disabled: !!busy, onClick: remove,
+      }, L('清理未完成的下载', 'Clear partial download')) : null,
       info.error ? h('div', { style: { ...S.muted, color: T.danger, marginTop: 8 } }, info.error) : null) : null,
     error ? h('div', { style: { ...S.muted, color: T.danger, marginTop: 8 } }, error) : null)
 }

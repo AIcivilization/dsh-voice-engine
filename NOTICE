@@ -13,11 +13,17 @@ mlx-audio（https://github.com/Blaizzy/mlx-audio，MIT License）。
 
 以下模型按需下载，模型权重不随插件分发。上游项目和模型卡给出各自的使用条款。
 MOSS-TTS-Nano 和 MOSS-Audio-Tokenizer-Nano（https://github.com/OpenMOSS/MOSS-TTS-Nano），
-VoxCPM2（https://huggingface.co/openbmb/VoxCPM2），以上模型使用 mlx-community 转换版本。
+VoxCPM2（https://huggingface.co/openbmb/VoxCPM2），Mac 上使用 mlx-community 转换版本。
 Kokoro-82M-v1.1-zh（https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh）
 使用 sherpa-onnx 的 int8 模型包（https://github.com/k2-fsa/sherpa-onnx/releases/tag/tts-models）。
 模型包中的 eSpeak NG 数据和词典各有自己的使用条款。
 
+Windows x64 按需下载 audio.cpp（https://github.com/0xShug0/audio.cpp），
+以及 audio-cpp 发布的 GGUF 模型（https://huggingface.co/audio-cpp）。
+Qwen3-TTS 1.7B 使用 VoiceDesign 和 Base（https://github.com/QwenLM/Qwen3-TTS）。
+下载地址、版本和 SHA-256 位于 lib/engine/windows-models.json。程序和模型各自遵循上游许可。
+
+lib/engine/samples/*.mp3 由本项目用对应的本机模型合成，供下载前试听。
 lib/engine/samples/valley.wav 是本项目用 Ming 文字设计生成的合成语音，供本机模型作参考。
 
 工作台读取 Word 文档使用 fflate（https://github.com/101arrowz/fflate）。

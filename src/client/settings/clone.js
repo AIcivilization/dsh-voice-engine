@@ -174,7 +174,8 @@ export function CloudClone({ profile, provider, onInfo, onError }) {
   return h('div', { style: { ...box, color: T.ok } }, L(`可以用了：${provider.name}（${state.voiceId}），合成按字收费。`, `Ready on ${name} (${state.voiceId}); synthesis is billed per character.`))
 }
 
-export function MyVoicesCard({ open, onToggle }) {
+export function MyVoicesCard({ open, onToggle, initial, choose, onUse }) {
+  const [model, setModel] = useState(initial || '')
   usePlayer()
   const [info, setInfo] = useState(null)
   const [error, setError] = useState('')
@@ -241,11 +242,13 @@ export function MyVoicesCard({ open, onToggle }) {
     return undefined
   }
   const profiles = info?.profiles ?? []
-  const can = (info?.providers ?? []).length > 0
+  const locals = (info?.providers ?? []).filter(p => p.kind === 'local' && p.ready)
+  const selected = locals.find(p => p.id === model) || locals[0]
+  const can = !!selected || (info?.providers ?? []).some(p => p.kind !== 'local')
   const ready = Boolean(draft.name.trim() && audio && text.trim() && consent)
   const small = { ...S.button, height: 24, padding: '0 8px', fontSize: 12 }
   const asVoice = (p) => {
-    const local = info.providers.find(x => x.kind === 'local' && x.ready && p.codes.some(code => code.startsWith(x.id + ':')))
+    const local = selected
     const code = p.codes.find(c => c.startsWith(local?.id + ':'))
     return { code: code ?? 'clone:' + p.id, name: p.name + (local ? ' · ' + local.name : ''), free: true, kind: 'local', status: code ? 'ok' : 'unavailable', hasSample: false, trialText: L('你好，这是用我自己的声音合成的。', 'Hello, this is my own voice.'), gender: p.gender }
   }
@@ -254,10 +257,16 @@ export function MyVoicesCard({ open, onToggle }) {
   return h('div', { 'data-voice-card': 'clone', style: S.card },
     h(CardHead, { title: L('克隆声音', 'Cloned voices'), open, onToggle, summary }),
     open && info ? h('div', { style: { marginTop: 10 } },
-      !can ? h('div', { style: { ...S.muted, marginBottom: 8 } }, L('请先在本机与在线服务中启用支持克隆的来源，例如 Ming、MOSS Nano 或 VoxCPM2。', 'Enable a source with cloning support, such as Ming, MOSS Nano or VoxCPM2.')) : null,
+      h('div', { className: 've-row', style: { marginBottom: 10 } },
+        selected ? h('label', null, L('本机克隆　', 'Clone locally  '),
+          h('select', { value: selected.id, style: { ...S.input, width: 'auto' }, onChange: e => setModel(e.target.value) },
+            locals.map(p => h('option', { key: p.id, value: p.id }, pname(p))))) : null,
+        choose && info.localClone ? h('button', { type: 'button', style: small, onClick: () => choose('clone') },
+          L('选择本机模型', 'Choose local model')) : null),
       profiles.map((p) => h('div', { key: p.id, 'data-voice-profile': p.id },
         h('div', { style: { display: 'flex', alignItems: 'center', gap: 6 } },
           h('div', { style: { flex: 1, minWidth: 0 } }, h(VoiceRow, { voice: asVoice(p), compact: true })),
+          selected && onUse && asVoice(p).status === 'ok' ? h('button', { type: 'button', style: small, onClick: () => onUse(asVoice(p).code) }, L('用于创作', 'Use voice')) : null,
           h('button', { type: 'button', onClick: () => play(`ref:${p.id}`, { cloneRef: p.id }).catch((e) => setError(e.message)), title: p.text, style: small }, player.key === `ref:${p.id}` ? L('停止', 'Stop') : L('原录音', 'Original')),
           h('button', { type: 'button', onClick: () => remove(p.id), style: { ...small, ...(removing === p.id ? { color: T.danger, borderColor: T.danger } : {}) } }, removing === p.id ? L('确认删除', 'Confirm') : L('删除', 'Delete'))),
         // 要训练的云端来源（火山引擎）：一家一块
@@ -292,6 +301,6 @@ export function MyVoicesCard({ open, onToggle }) {
           h('input', { type: 'checkbox', checked: consent, onChange: (e) => setConsent(e.target.checked), style: { marginTop: 3 } }),
           h('span', { style: { fontSize: 12.5, lineHeight: 1.6 } }, info.consent)),
         h('button', { type: 'button', onClick: save, disabled: !ready || Boolean(busy), style: { ...S.primary, ...(!ready ? { opacity: 0.45, cursor: 'default' } : {}) } }, busy === 'save' ? L('保存中…', 'Saving…') : L('保存', 'Save')),
-        h('div', { style: { ...S.muted, marginTop: 6 } }, L('录音保存在这台电脑上。Ming、MOSS Nano 和 VoxCPM2 在本机免费合成，可在选声时切换。', 'Recordings stay on your device. Switch between Ming, MOSS Nano and VoxCPM2 in the voice picker for free offline synthesis.'))) : null) : null,
+        h('div', { style: { ...S.muted, marginTop: 6 } }, L('录音保存在这台电脑上。可在选声时切换已启用的本机模型，免费离线合成。', 'Recordings stay on this computer. Choose any enabled local cloning model for free offline synthesis.'))) : null) : null,
     error ? h('div', { style: { ...S.muted, color: T.danger, marginTop: 8 } }, error) : null)
 }

@@ -67,10 +67,24 @@ export function voiceInfo(data, code) {
   }
 }
 
-// 默认音色未由用户指定时，优先挑就绪的普通免费声音。不把限时赠送、克隆算作免费候选。
-export function currentVoice(data, code) {
+export function draftPurpose(format, content = '') {
+  if (format === 'book') return 'book'
+  if (format === 'timed') return 'video'
+  const speakers = new Set()
+  for (const m of content.slice(0, 3000).matchAll(/^([^：:\s]{1,12})[：:]\s*\S/gm)) speakers.add(m[1])
+  return speakers.size >= 2 ? 'dialogue' : 'read'
+}
+
+// 尊重本稿选择和用户指定的默认声音。自动选声只用就绪的普通免费音色。
+export function currentVoice(data, code, purpose = 'read') {
   const selected = voiceInfo(data, code)
-  if (!data || code || data.default?.chosen || (selected.ready && !selected.paid && !selected.limited)) return selected
+  if (!data || code || data.default?.chosen) return selected
+  for (const id of data.guide?.ranks?.[purpose] ?? []) {
+    const p = data.providers.find(row => row.id === id && row.ready && row.kind === 'local' && row.cost === 'free')
+    const voice = p?.voices.find(v => !v.designed && !v.paid && v.status === 'ok')
+    if (voice) return voiceInfo(data, voice.code)
+  }
+  if (selected.ready && !selected.paid && !selected.limited) return selected
   let online
   for (const p of data.providers) {
     if (!p.ready || p.kind === 'clone' || p.cost !== 'free' || (p.tier && p.tier !== 'free')) continue

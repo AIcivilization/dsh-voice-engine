@@ -2,12 +2,13 @@
 import { library } from '../chat.js'
 import { L, S, T, api, h, sourceListeners, useCallback, useEffect, useState } from '../core.js'
 import { AppAccess, FileSettings, DeveloperAccess } from './engine.js'
+import { ModelGuide } from './models.js'
 import { useCardOpen } from './common.js'
 import { OpenStudioButton } from '../studio/open.js'
 import { CredentialsCard, EngineCard, InstallCard, VoiceStudioCard } from './sources.js'
 
 /** 声音来源：开关各家、登录和 Key、下载本机的、收费确认阈值；最后是「可以这样说」 */
-export function SourcesPage({ section } = {}) {
+export function SourcesPage({ section, choice, onChoice, onUse } = {}) {
   const [status, setStatus] = useState(null)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
@@ -48,10 +49,12 @@ export function SourcesPage({ section } = {}) {
   if (section === 'developer') return h(DeveloperAccess)
   const ready = (status?.scenes ?? []).filter((s) => s.status === 'available')
   // 每一家一张「开通」卡片，没勾选的也显示（先开通再勾选）：要填 Key 的给链接和填写框，本机的给下载按钮
-  const needsCreds = (status?.providers ?? []).filter((p) => p.setup?.type === 'credentials')
-  const installs = (status?.providers ?? []).filter((p) => p.setup?.installable)
+  const needsCreds = (status?.providers ?? []).filter(p => p.setup?.type === 'credentials')
+    .sort((a, b) => Number(b.id === 'moss-pro') - Number(a.id === 'moss-pro'))
+  const installs = (status?.providers ?? []).filter(p => p.setup?.installable && (!status.guide || p.kind !== 'local'))
 
   return h('div', { 'data-studio-sources': '', style: { color: T.text, fontSize: 13, maxWidth: 680 } },
+    status?.guide ? h(ModelGuide, { status, onStatus, choice, onChoice, onUse }) : null,
     status ? h(EngineCard, { status, open: cards.engine ?? true, onToggle: () => toggleCard('engine', true), settingsBusy: Boolean(busy), setSetting, onChanged: refresh }) : null,
     (status?.providers ?? []).filter((p) => p.setup?.type === 'voicestudio').map((p) => h(VoiceStudioCard, { key: p.id, provider: p, open: cards[`vs-${p.id}`] ?? p.on, onToggle: () => toggleCard(`vs-${p.id}`, p.on), onStatus })),
 

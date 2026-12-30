@@ -126,8 +126,8 @@ export function BalancePanel({ id, open }) {
       details('https://mimo.mi.com/docs/zh-CN/price/pay-as-you-go', L('官方定价', 'Pricing'))) : null)
 }
 
-function costText(quote, rate) {
-  const amount = points(quote.billableChars, rate)
+function costText(quote, conversion) {
+  const amount = conversion(quote.billableChars)
   const cost = [amount, chars(quote.billableChars)].filter(Boolean).join(' · ')
   const cached = quote.cachedChars ? L(' · 已扣除缓存 ', ' · Cached ') + chars(quote.cachedChars) : ''
   return (quote.approximate ? L('预计最多 ', 'Up to ') : L('预计消耗 ', 'Estimated ')) + cost + cached
@@ -135,15 +135,16 @@ function costText(quote, rate) {
 
 export function useDraftCost({ provider, voice, content, format }) {
   const code = voice?.code
-  const id = code?.startsWith('mimo:') ? 'mimo' : provider?.id === 'xfyun' || provider?.id === 'mimo' ? provider.id : ''
-  const { balance, refresh, button } = useAccount(id)
+  const id = code?.startsWith('mimo:') ? 'mimo' : ['xfyun', 'mimo', 'moss-pro'].includes(provider?.id) ? provider.id : ''
+  const moss = id === 'moss-pro'
+  const { balance, refresh, button } = useAccount(moss ? '' : id)
   const [version, setVersion] = useState(0)
   const [editing, setEditing] = useState(false)
   const [result, setResult] = useState(null)
   const hasText = !!id && !!content.trim()
   useEffect(() => {
     setResult(null)
-    if (id !== 'xfyun' || !hasText) return
+    if (!hasText || id === 'mimo') return
     let active = true
     const timer = setTimeout(async () => {
       let estimate
@@ -163,20 +164,23 @@ export function useDraftCost({ provider, voice, content, format }) {
   const quota = balance?.quotas?.[engine]
   const left = remaining(quota)
   const short = quote && (left !== null ? left < quote.billableChars : quota?.kind === 'calls' && quota.amount < quote.calls)
+  const conversion = moss ? amount => '¥' + n(amount * provider.pricePer10k / 10000) : amount => points(amount, rate)
   const cost = id === 'mimo' ? L('预计 0 积分 · 语音合成限时免费', 'Estimated 0 points · TTS free for a limited time')
-    : quote ? costText(quote, rate) : current ? L('预估不可用，生成时将重新核算', 'Estimate unavailable. Checked again at generation.') : L('计算预计消耗…', 'Estimating…')
+    : quote ? costText(quote, conversion) : current ? L('预估不可用，生成时将重新核算', 'Estimate unavailable. Checked again at generation.') : L('计算预计消耗…', 'Estimating…')
   const options = id === 'xfyun' && balance?.rates
   const display = h('div', { 'data-draft-cost': id, style: { ...row, padding: '6px 0', fontSize: 12.5, fontVariantNumeric: 'tabular-nums' } },
     hasText ? h('strong', { role: 'status', title: quote ? L('按本次合成的文字估算，实际扣量以平台为准。', 'Based on text to synthesize. Actual usage is determined by the provider.') : '' }, cost) : null,
     short ? h('span', { style: { color: T.danger } }, L('额度可能不足', 'Quota may be insufficient')) : null,
-    h('span', { className: 've-dim' }, balanceText(balance, engine)),
+    h('span', { className: 've-dim' }, moss
+      ? L(`参考价 ¥${provider.pricePer10k.toFixed(2)} / 万输入字符，以平台账单为准`, `¥${provider.pricePer10k.toFixed(2)} per 10,000 input characters. Actual charges may vary.`)
+      : balanceText(balance, engine)),
     balance && !['needs-token', 'unconfigured'].includes(balance.status) ? button : null,
     options ? h('button', { type: 'button', className: 've-btn ve-lite', 'aria-expanded': editing, 'data-draft-options': '',
       onClick: () => setEditing(!editing) }, editing ? L('收起', 'Close') : L('额度与积分设置', 'Quota & rates')) : null,
     editing && options ? h('div', { style: { flexBasis: '100%', paddingBottom: 8 } }, h(XfOptions, { balance, refresh })) : null)
   return {
     display, billable: quote?.billableChars,
-    conversion: amount => points(amount, rate),
-    afterPreview() { if (id === 'xfyun') { setVersion(v => v + 1); refresh() } },
+    conversion,
+    afterPreview() { setVersion(v => v + 1); if (id === 'xfyun') refresh() },
   }
 }
