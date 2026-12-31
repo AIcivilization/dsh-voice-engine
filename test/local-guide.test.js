@@ -35,6 +35,11 @@ test('六种用途按设备、显存和可用能力排序，保留手选和关�
   assert.equal(localGuide(all, { ...desktop, vram: 6 }).ranks.read[0], 'ming')
   assert.equal(mac.ranks.video[0], 'ming')
   assert.equal(mac.ranks.dialogue[0], 'ming')
+  const apple = localGuide(all, { platform: 'darwin', arch: 'arm64', ram: 16 })
+  for (const use of ['read', 'design', 'clone']) assert.equal(apple.ranks[use][0], 'qwen3-tts')
+  const smallMac = localGuide(all, { platform: 'darwin', arch: 'arm64', ram: 8 })
+  assert.notEqual(smallMac.ranks.read[0], 'qwen3-tts')
+  assert.ok(smallMac.models.some(m => m.id === 'qwen3-tts'))
   for (const guide of [low, high, mac]) {
     assert.equal(Object.keys(guide.ranks).length, 6)
     assert.ok(guide.models.some(m => m.id === 'kokoro-onnx'))

@@ -3,8 +3,8 @@ import { test } from 'node:test'
 import { access, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { makeEnv } from './helpers.js'
-import { bestDevice, inferNative, nativeRequest, runNative, windowsModel, windowsPlan } from '../lib/engine/windows-native.js'
-import pinned from '../lib/engine/windows-models.json' with { type: 'json' }
+import { bestDevice, inferNative, nativeRequest, runNative, nativeModel, nativePlan } from '../lib/engine/native-tts.js'
+import pinned from '../lib/engine/native-assets.json' with { type: 'json' }
 import { valley } from '../lib/engine/providers/references.js'
 import { wavFromPcm } from '../lib/speak.js'
 
@@ -15,12 +15,22 @@ test('Windows 免 Python 安装计划包含 CPU 后备、配套 GPU 库和固定
     assert.ok(asset.size > 0)
     assert.match(asset.url, /^https:\/\/(github\.com\/0xShug0\/audio\.cpp\/releases\/download\/v[\d.-]+preview\/|huggingface\.co\/audio-cpp\/[^/]+\/resolve\/[a-f0-9]{40}\/)/)
   }
-  assert.deepEqual(windowsPlan('ming', gpu).packages, ['cpu-portable', 'cuda12.4', 'cudart'])
-  assert.deepEqual(windowsPlan('moss', gpu).packages, ['cpu-portable'])
-  assert.equal(windowsPlan('ming', { ...gpu, vram: 2 }).backend, 'cpu')
-  assert.equal(windowsPlan('voxcpm2', gpu, true).backend, 'cpu')
-  assert.deepEqual(windowsPlan('voxcpm2', { ...gpu, backend: 'vulkan' }).packages, ['cpu-portable', 'vulkan-portable'])
-  assert.deepEqual(windowsPlan('qwen3-tts', gpu).files, ['base', 'voicedesign'])
+  assert.deepEqual(nativePlan('ming', gpu).packages, ['cpu-portable', 'cuda12.4', 'cudart'])
+  assert.deepEqual(nativePlan('moss', gpu).packages, ['cpu-portable'])
+  assert.equal(nativePlan('ming', { ...gpu, vram: 2 }).backend, 'cpu')
+  assert.equal(nativePlan('voxcpm2', gpu, true).backend, 'cpu')
+  assert.deepEqual(nativePlan('voxcpm2', { ...gpu, backend: 'vulkan' }).packages, ['cpu-portable', 'vulkan-portable'])
+  assert.deepEqual(nativePlan('qwen3-tts', gpu).files, ['base', 'voicedesign'])
+  const uhd = { platform: 'win32', backend: 'vulkan', gpu: 'Intel(R) UHD Graphics 730', ram: 16 }
+  for (const id of ['ming', 'moss', 'qwen3-tts', 'voxcpm2']) assert.deepEqual(nativePlan(id, uhd).packages, ['cpu-portable'])
+})
+test('Mac 的 Qwen3-TTS 按架构选择同一程序的 Metal 与 CPU，复用 Base 和 VoiceDesign', () => {
+  const mac = { platform: 'darwin', arch: 'arm64', ram: 16 }
+  const plan = nativePlan('qwen3-tts', mac)
+  assert.deepEqual(plan, { backend: 'metal', packages: ['macos-arm64-metal'], files: ['base', 'voicedesign'] })
+  assert.deepEqual(nativePlan('qwen3-tts', mac, true), { ...plan, backend: 'cpu' })
+  assert.deepEqual(nativePlan('qwen3-tts', { ...mac, arch: 'x64' }), { ...plan, backend: 'cpu', packages: ['macos-x64-cpu'] })
+  assert.equal(bestDevice([{ name: 'MTL0', backend: 'metal', type: 'gpu' }], 'metal'), 'MTL0')
 })
 test('原生 Ming 同时保留 IP、情绪、档位，录音、设计和 Qwen 权重按用途分开', () => {
   const input = { text: '测试', voice: '灵阅川_中性', emotion: '愤怒', speed: '慢速' }
@@ -70,7 +80,7 @@ test('模拟原生进程的 UTF-8 文稿、参考、PCM 回读、取消和清理
 test('缺文件或未完成的模型不报告就绪，不会偷偷请求云端', async t => {
   const { env, home } = await makeEnv()
   t.after(() => rm(home, { recursive: true, force: true }))
-  const model = windowsModel('qwen3-tts', 'Qwen3-TTS', '测试')
+  const model = nativeModel('qwen3-tts', 'Qwen3-TTS', '测试')
   const info = model.installInfo(env)
   assert.equal(info.sizeBytes, pinned.models.base.size + pinned.models.voicedesign.size)
   assert.equal(info.installed, false)

@@ -26,7 +26,7 @@ function explanation(id, purpose) {
     video: L('能调整语速和情绪，方便配合画面节奏。', 'Control pace and expression for each shot.'),
   })[purpose] || L('可直接选用多种中文音色，支持语速和情绪调节。', 'Chinese voices with pace and emotion control.')
   if (id === 'voxcpm2') return L('适合用参考录音制作多语种旁白。', 'Multilingual narration from a reference recording.')
-  if (purpose === 'read') return L('用「山谷」直接朗读，或设计自己的旁白音色。建议使用独立显卡。', 'Narrate with Valley or design your own voice. A dedicated GPU is recommended.')
+  if (purpose === 'read') return L('用「山谷」直接朗读，或设计自己的旁白音色。', 'Narrate with Valley or design your own voice.')
   if (purpose === 'clone') return L('用授权录音克隆音色，适合多语种朗读。', 'Clone a licensed recording for multilingual narration.')
   return L('按描述创作角色，用保存的样音继续配音。', 'Design a character and reuse the saved voice.')
 }

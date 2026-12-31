@@ -348,6 +348,7 @@ export function InstallCard({ provider, open, onToggle, onStatus, embedded }) {
   const info = data?.info ?? {}
   const pct = installing?.total ? Math.floor((installing.done / installing.total) * 100) : null
   const gb = n => n < 1e9 ? Math.round(n / 1e6) + ' MB' : (n / 1e9).toFixed(2) + ' GB'
+  const offline = cpuOnly ? info.offlineCPU : info.offline
   const downloadSize = gb((info.remainingBytes ?? info.sizeBytes ?? 0) + ((cpuOnly ? info.cpuBytes : info.runtimeBytes) || 0))
   const summary = !data ? '' : installing ? L(`安装中：${installing.step}${pct !== null ? ` ${pct}%` : ''}`, `Installing: ${pct ?? ''}%`) : data.ready ? L('已装好，能用', 'Installed') : info.supported === false ? info.unsupported : L('还没装', 'Not installed')
   return h('div', { 'data-voice-card': `install-${provider.id}`, style: embedded ? {} : S.card },
@@ -356,7 +357,9 @@ export function InstallCard({ provider, open, onToggle, onStatus, embedded }) {
       info.about ? h('div', { style: { ...S.muted, marginBottom: 8 } }, info.about) : null,
       info.backend && !data.ready && !installing && info.backend !== 'cpu' ? h('label', { style: { ...S.muted, display: 'block', marginBottom: 8 } },
         h('input', { type: 'checkbox', checked: cpuOnly, disabled: !!busy, onChange: e => setCpuOnly(e.target.checked) }),
-        L('仅用 CPU，跳过 ' + info.backend.toUpperCase() + ' 加速组件', 'CPU only, skip ' + info.backend.toUpperCase())) : null,
+        info.backend === 'metal' ? L('仅用 CPU，关闭 Metal 加速', 'CPU only, disable Metal') : L('仅用 CPU，跳过 ' + info.backend.toUpperCase() + ' 加速组件', 'CPU only, skip ' + info.backend.toUpperCase())) : null,
+      !data.ready && !installing && !offline && info.offlineCPU ? h('div', { style: S.muted },
+        L('已找到本机文件，勾选「仅用 CPU」即可离线安装。', 'Local files found. Select CPU only to install offline.')) : null,
       info.supported === false ? h('div', { style: { ...S.muted, color: T.danger } }, info.unsupported)
         : installing ? h('div', null,
           h('div', { style: { fontSize: 12.5, marginBottom: 6 } }, installing.step, pct !== null ? `：${gb(installing.done)} / ${gb(installing.total)}` : ''),
@@ -368,11 +371,12 @@ export function InstallCard({ provider, open, onToggle, onStatus, embedded }) {
             h('span', { style: { color: T.ok, fontSize: 12.5 } }, info.own ? embedded ? L('已安装', 'Installed') + (info.backend ? ' · ' + info.backend.toUpperCase() : '') : L(`已装好：${info.where}`, `Installed at ${info.where}`) : L('这台电脑上已经装好了，直接能用', 'Already installed on this computer')),
             info.own && provider.kind === 'local' && info.sizeBytes ? h('button', { type: 'button', onClick: remove, disabled: Boolean(busy), style: S.button, title: L('删除模型文件，保留声音和作品', 'Remove model files and keep your voices and works') }, busy === 'remove' ? L('删除中…', 'Removing…') : L('删掉（释放空间）', 'Remove')) : null)
             : h('div', null,
-              h('button', { type: 'button', 'data-install': provider.id, onClick: install, disabled: Boolean(busy), style: { ...S.primary, height: 32, padding: '0 16px' } }, busy === 'install' ? L('开始…', 'Starting…') : info.sizeBytes ? L(`下载安装（约 ${downloadSize}）`, 'Download · ' + downloadSize) : L('安装', 'Install')),
+              h('button', { type: 'button', 'data-install': provider.id, onClick: install, disabled: Boolean(busy), style: { ...S.primary, height: 32, padding: '0 16px' } }, busy === 'install' ? L('开始…', 'Starting…') : offline ? L('从离线文件安装', 'Install from local files') : info.sizeBytes ? L(`下载安装（约 ${downloadSize}）`, 'Download · ' + downloadSize) : L('安装', 'Install')),
               data.reason && !embedded ? h('div', { style: { ...S.muted, marginTop: 6 } }, data.reason) : null),
       info.partial && !data.ready && !installing ? h('button', {
         type: 'button', style: { ...S.button, marginTop: 8 }, disabled: !!busy, onClick: remove,
       }, L('清理未完成的下载', 'Clear partial download')) : null,
+      info.warning ? h('div', { style: { ...S.muted, marginTop: 8 } }, info.warning) : null,
       info.error ? h('div', { style: { ...S.muted, color: T.danger, marginTop: 8 } }, info.error) : null) : null,
     error ? h('div', { style: { ...S.muted, color: T.danger, marginTop: 8 } }, error) : null)
 }

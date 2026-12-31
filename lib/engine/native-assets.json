@@ -3,22 +3,38 @@
     "cpu-portable": {
       "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.10-preview/audio-v0.9.10-preview-bin-windows-x64-cpu-portable.zip",
       "size": 43041333,
-      "sha256": "31a4b8efeeaedd77214d04f3b8e41374ff15028bcae4367d7847befac25b8bf4"
+      "sha256": "31a4b8efeeaedd77214d04f3b8e41374ff15028bcae4367d7847befac25b8bf4",
+      "assetId": 962097521
     },
     "vulkan-portable": {
       "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.10-preview/audio-v0.9.10-preview-bin-windows-x64-vulkan-portable.zip",
       "size": 60376256,
-      "sha256": "3a80ed863d0e1fd348e27234ee64f9846135f12c135acd8e770a66658374e5b2"
+      "sha256": "3a80ed863d0e1fd348e27234ee64f9846135f12c135acd8e770a66658374e5b2",
+      "assetId": 962097888
     },
     "cuda12.4": {
       "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.10-preview/audio-v0.9.10-preview-bin-windows-x64-cuda12.4.zip",
       "size": 480756143,
-      "sha256": "cc7571c5a2181002818d93a47e98d3aa3a99fa69b6f0ac956e8a6ccaa843872d"
+      "sha256": "cc7571c5a2181002818d93a47e98d3aa3a99fa69b6f0ac956e8a6ccaa843872d",
+      "assetId": 962097517
     },
     "cudart": {
       "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.10-preview/audio-v0.9.10-preview-cudart-windows-x64-cuda12.4.zip",
       "size": 607273675,
-      "sha256": "435e6c7b094a3339ba8feedbbed533b62b7108847439b2ff5e011127fff0f55e"
+      "sha256": "435e6c7b094a3339ba8feedbbed533b62b7108847439b2ff5e011127fff0f55e",
+      "assetId": 962099325
+    },
+    "macos-arm64-metal": {
+      "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.10-preview/audio-v0.9.10-preview-bin-macos-arm64-metal.tar.gz",
+      "size": 47503546,
+      "sha256": "090b762746f191343b185a98378f4c2c69d916f28d4a0cf5c943a90a6414fc9d",
+      "assetId": 962101644
+    },
+    "macos-x64-cpu": {
+      "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.10-preview/audio-v0.9.10-preview-bin-macos-x64-cpu.tar.gz",
+      "size": 50545594,
+      "sha256": "6db4eb65a52fe9aa7cf38e826befdc16e6743e977214ca8319013cc4b323a4f4",
+      "assetId": 962101676
     }
   },
   "models": {
