@@ -9,6 +9,7 @@ import { OutletCard } from '../settings/outlet.js'
 import { HomePage } from './home.js'
 import { OPEN_EVENT, takePendingOpen } from './open.js'
 import { Recording } from './recording.js'
+import { SoloPage } from './solo.js'
 import { TranscriptView } from './listen.js'
 import { TranslatePage } from './translate.js'
 import { WorkPage } from './work.js'
@@ -71,7 +72,8 @@ function StudioSession(props) {
       patch.mode = to
       to = 'create'
     }
-    if (to === 'detail') patch.origin = old.nav === 'create' ? 'create' : 'works'
+    if (to === 'detail') patch.origin = ['create', 'solo'].includes(old.nav) ? old.nav : 'works'
+    patch.soloSetup = old.nav === 'solo' && to === 'sources'
     if (old.open && !work && sessionId) api('studioFocus', { sessionId }).catch(() => {})
     stopPlayer()
     setRestoring(false)
@@ -113,7 +115,7 @@ function StudioSession(props) {
     return () => { active = false; clearTimeout(timer); window.removeEventListener(OPEN_EVENT, take) }
   }, [])
   const section = sections().find(([id]) => nav === id)
-  const current = section ? 'settings' : nav === 'detail' ? 'works' : nav === 'translate' ? 'create' : nav
+  const current = section ? 'settings' : nav === 'detail' ? 'works' : ['translate', 'solo'].includes(nav) ? 'create' : nav
   const onBack = () => go(state.origin)
   const common = { ...props, sessionId, go, session, state, onOpen, onBack, version }
   const content = () => {
@@ -125,6 +127,7 @@ function StudioSession(props) {
     }
     if (nav === 'works') return h(WorksList, { version, onOpen, go, session })
     if (nav === 'settings') return h(Settings, { go })
+    if (nav === 'solo') return h(SoloPage, common)
     if (nav === 'translate') return h('div', null,
       button(() => go('create'), [icon('back'), L('创作', 'Create')], 've-lite'),
       h(TranslatePage, { ...props, onOpen, session, initialFile: mode === 'listen' ? state.file : '', initialText: mode === 'text' ? state.content : '' }))
@@ -138,6 +141,10 @@ function StudioSession(props) {
       go('text')
     }
     const useModel = (purpose, id, voice) => {
+      if (state.soloSetup && purpose === 'clone') {
+        session.update({ solo: { ...session.read().solo, engine: id } })
+        return go('solo')
+      }
       if (purpose === 'design' || purpose === 'clone') {
         session.update({ modelChoice: { purpose, id } })
         go(purpose)
@@ -147,7 +154,8 @@ function StudioSession(props) {
     const trial = firstLine(state.content, state.format || inferFormat(state.content, state.name, 0))
     return h('div', { style: { maxWidth: 760, margin: '0 auto' } },
       h('div', { className: 've-row', style: { marginBottom: 12 } },
-        button(() => go('settings'), [icon('back'), L('设置', 'Settings')], 've-lite'),
+        state.soloSetup ? button(() => go('solo'), [icon('back'), L('单人配音', 'Solo dubbing')], 've-lite')
+          : button(() => go('settings'), [icon('back'), L('设置', 'Settings')], 've-lite'),
         h('strong', { className: 've-title' }, section[1])),
       nav === 'voices' ? h(VoiceLibrary, { ...props, initialText: trial, go })
         : nav === 'design' ? h(DesignPage, { initial, choose, onUse: useVoice })

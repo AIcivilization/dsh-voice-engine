@@ -49,10 +49,12 @@ test('逐句翻：漏的拆小批再要一次；不是讲话的给空；一直�
 })
 
 test('没选声音：挑一个说目标语言的（先免费的）；没有说这种语言的就是 null', async () => {
-  await makeEnv()
-  assert.match(defaultVoiceFor('ja'), /^edge:ja-JP-/)
-  assert.match(defaultVoiceFor('en'), /^edge:en-/)
-  assert.equal(defaultVoiceFor('sw'), null)
+  // 只查隔离环境。开发机可能安装了支持斯瓦希里语的 VoxCPM2。
+  const { env } = await makeEnv()
+  assert.match(defaultVoiceFor('ja', undefined, env), /^edge:ja-JP-/)
+  assert.match(defaultVoiceFor('en', undefined, env), /^edge:en-/)
+  assert.equal(defaultVoiceFor('sw', undefined, env), null)
+  assert.equal(defaultVoiceFor('sw', ['voxcpm2'], env), 'voxcpm2:valley')
 })
 
 test('文字 → 另一种语言的声音：分句、翻译、建工程、合成；作品里是译文', async () => {

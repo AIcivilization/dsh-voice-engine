@@ -224,6 +224,18 @@ export function EngineCard({ status, open, onToggle, settingsBusy, setSetting, o
         }))) : null)
 }
 
+function CloneDeliveryInfo({ provider }) {
+  if (!provider.capabilities?.cloneDelivery) return null
+  return h('div', { 'data-clone-delivery': provider.id, style: { margin: '10px 0', padding: '10px 12px', borderLeft: '3px solid ' + T.accent, background: T.layer, borderRadius: 6, lineHeight: 1.6 } },
+    h('strong', null, L('克隆声音的逐句演绎控制', 'Direct your cloned voice line by line')),
+    h('div', { style: { marginTop: 3 } }, L(
+      '在「创作 → 文字配音 → 单人配音」中，用自然语言定制每句的语气、情绪和节奏。可采用 AI 建议，也可自己写，例如「开头轻声试探，结尾带一点笑意」。注释只指导演绎，不写入台词。',
+      'In Create → Dubbing → Solo dubbing, describe the tone, emotion and pacing of each line. Edit the AI suggestions or write your own, such as “Start tentatively and end with a hint of a smile.” These notes stay separate from the script.')),
+    h('div', { style: { ...S.muted, marginTop: 4 } }, L('支持三档润色强度，可对比试听原声与润色效果。', 'Choose from three intensity levels and compare the original and polished takes.'),
+      provider.network ? L('云端合成会将参考录音、台词和注释发送给小米。', ' Cloud synthesis sends your recording, lines and notes to Xiaomi.')
+        : L('语音在本机合成。', ' Speech is synthesized on this device.')))
+}
+
 /**
  * 一家来源的凭据卡片：要填哪几项、提示文字、能做的额外操作都来自注册表和接口，不写死某一家。
  * setup 是接口给的这一家的情况：{ configured, summary, detail, help, problem, canClear }
@@ -284,6 +296,7 @@ export function CredentialsCard({ provider, setup, open, onToggle, onStatus }) {
     h(CardHead, { title: L(`${provider.name}：登录和 API Key`, `${pname(provider)}: sign-in and API key`), open, onToggle, summary: `${provider.on ? '' : L('没勾选 · ', 'not ticked · ')}${setup?.summary ?? ''}`, summaryColor: configured ? T.ok : T.secondary }),
     configured && ['xfyun', 'mimo'].includes(provider.id) ? h(BalancePanel, { key: accountVersion, id: provider.id, open }) : null,
     open ? h('div', { style: { marginTop: 10 } },
+      h(CloneDeliveryInfo, { provider }),
       h('div', { style: { ...S.muted, marginBottom: 10 } },
         configured ? setup.detail : setup?.help,
         // 去哪里拿 Key：点了在浏览器里打开
@@ -354,6 +367,7 @@ export function InstallCard({ provider, open, onToggle, onStatus, embedded }) {
   return h('div', { 'data-voice-card': `install-${provider.id}`, style: embedded ? {} : S.card },
     embedded ? null : h(CardHead, { title: L(`${provider.name}：安装`, `${pname(provider)}: install`), open, onToggle, summary: `${provider.on ? '' : L('没勾选 · ', 'not ticked · ')}${summary}`, summaryColor: data?.ready ? T.ok : T.secondary }),
     open && data ? h('div', { style: { marginTop: 10 } },
+      h(CloneDeliveryInfo, { provider }),
       info.about ? h('div', { style: { ...S.muted, marginBottom: 8 } }, info.about) : null,
       info.backend && !data.ready && !installing && info.backend !== 'cpu' ? h('label', { style: { ...S.muted, display: 'block', marginBottom: 8 } },
         h('input', { type: 'checkbox', checked: cpuOnly, disabled: !!busy, onChange: e => setCpuOnly(e.target.checked) }),

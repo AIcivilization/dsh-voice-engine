@@ -8,6 +8,8 @@ import { Outputs, JobStatus } from './outputs.js'
 import { Waveform, clock, useClip } from './audio.js'
 import { ASK_NOTE, Message, small, useAddToChat, useAskAI } from './common.js'
 import { Timeline } from './timeline.js'
+import { supportsNotes } from '../../../lib/solo-controls.js'
+import { NoteInput, Strength } from './delivery.js'
 import { EmotionPicker } from '../settings/design.js'
 import { VoicePicker } from './voice-picker.js'
 
@@ -341,6 +343,7 @@ function QuickEdit({ workId, clip, lines, roles, busy, timed, onApply }) {
       h('button', { type: 'button', onClick: () => setOpen(open === 'voice' ? '' : 'voice'), style: small() }, L('换声音', 'Voice')),
       h('button', { type: 'button', onClick: () => setOpen(open === 'role' ? '' : 'role'), style: small() }, L('改角色', 'Role')),
       lines.length === 1 ? h('button', { type: 'button', onClick: () => setOpen(open === 'text' ? '' : 'text'), style: small() }, L('改字', 'Text')) : null,
+      lines.length === 1 && supportsNotes(lines[0].voice) ? h('button', { type: 'button', onClick: () => setOpen(open === 'delivery' ? '' : 'delivery'), style: small() }, L('情绪注释', 'Delivery note')) : null,
       lines.length && lines.every(l => l.voice?.startsWith('ming:')) ? h(EmotionPicker, {
         value: emotions.size === 1 ? [...emotions][0] : '?', disabled: Boolean(busy),
         onChange: value => onApply([{ op: 'emotion', select: { ids }, value }], L('调节情绪', 'Set emotion')),
@@ -356,6 +359,9 @@ function QuickEdit({ workId, clip, lines, roles, busy, timed, onApply }) {
       h('input', { value: role, list: 'work-roles', onChange: (e) => setRole(e.target.value), placeholder: NARRATOR, style: { ...S.input, flex: 1, height: 28 } }),
       h('datalist', { id: 'work-roles' }, roles.map((r) => h('option', { key: r, value: r }))),
       h('button', { type: 'button', disabled: Boolean(busy), onClick: () => onApply([{ op: 'role', select: { ids }, role: role || NARRATOR }], L(`${ids.length} 句改成「${role || NARRATOR}」说`, `${ids.length} lines to ${role || NARRATOR}`)), style: S.primary }, L('改', 'Apply'))) : null,
+    open === 'delivery' && lines.length === 1 && supportsNotes(lines[0].voice) ? h(DeliveryEdit, {
+      key: JSON.stringify([lines[0].id, lines[0].delivery]), line: lines[0], busy, onApply,
+    }) : null,
     open === 'text' && lines.length === 1 ? h(TextEdit, { key: lines[0].id + lines[0].text, line: lines[0], workId, clip, busy, onApply }) : null,
     open === 'time' ? h('div', { style: { display: 'flex', gap: 5, flexWrap: 'wrap', alignItems: 'center', marginTop: 8 } },
       timed ? h('span', { style: { fontSize: 11.5, color: T.secondary } }, L('挪动', 'Move')) : null,
@@ -595,4 +601,17 @@ function MarksPanel({ id, marks, lines, clip, onChange, onSend, onError }) {
           h('button', { type: 'button', 'aria-label': L('去掉标记', 'Remove'), onClick: () => remove(m), style: { ...small(), height: 22, width: 24, padding: 0 } }, '×')),
         h('input', { defaultValue: m.note, placeholder: L('哪里不好？（可以不写）比如：语气太平、读错了、停顿太长', 'What is wrong? (optional)'), onBlur: (e) => save(m, e.target.value.trim()), onKeyDown: (e) => { if (e.key === 'Enter') e.target.blur() }, style: { ...S.input, height: 26, fontSize: 12, marginTop: 4 } }))
     }))
+}
+
+
+function DeliveryEdit({ line, busy, onApply }) {
+  const [note, setNote] = useState(line.delivery?.note ?? '')
+  const [strength, setStrength] = useState(line.delivery?.strength ?? 'moderate')
+  const disabled = busy || (note.trim() === (line.delivery?.note ?? '') && strength === (line.delivery?.strength ?? 'moderate'))
+  return h('div', { className: 've-note' },
+    h(Strength, { value: strength, disabled: !!busy, change: setStrength }),
+    h(NoteInput, { id: line.id, value: note, disabled: !!busy, change: setNote }),
+    h('button', { type: 'button', style: S.primary, disabled: !!disabled,
+      onClick: () => onApply([{ op: 'delivery', select: { ids: [line.id] }, value: { note, strength } }], L('修改情绪注释', 'Edit delivery note')),
+    }, L('应用到这句', 'Apply to line')))
 }

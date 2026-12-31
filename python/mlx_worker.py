@@ -59,7 +59,7 @@ def generate(request):
         ref = reference(path, model.sample_rate) if path else None
         for chunk in split_script(text):
             yield from model.generate(
-                text=chunk, ref_audio=ref, instruct=request.get("design"),
+                text=chunk, ref_audio=ref, instruct=request.get("instruct") or request.get("design"),
                 inference_timesteps=10, max_tokens=max(125, len(chunk) * 8),
             )
     else:

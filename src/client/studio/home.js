@@ -10,7 +10,7 @@ import { countChars, creationRequest, draftPurpose, firstLine, inferFormat, medi
 import { docxText } from './docx.js'
 import { NewTranscript } from './listen.js'
 import { VoicePicker, useVoices } from './voice-picker.js'
-import { button, icon, orb } from './ui.js'
+import { button, icon, orb, tile } from './ui.js'
 
 const sample = () => L('天还没亮，巷口的面馆就开门了。\n一碗热汤，几片葱花。\n这座城市的早晨，就从这一口开始。', 'Before dawn, the noodle shop on the corner opens its doors.\nA bowl of hot broth, a few chopped scallions.\nThe city wakes up with the first bite.')
 const duration = (ms) => {
@@ -247,5 +247,13 @@ export function HomePage(props) {
         style: { ...S.input, fontSize: 12.5, width: 'auto', border: 0, padding: '0 4px', cursor: 'pointer' },
       }, formats().map(([id, label]) => h('option', { key: id, value: id }, label))) : null,
       button(() => go('translate'), L('翻译配音', 'Translate'), 've-lite', { disabled: Boolean(busy) }),
-      (mode === 'text' ? content.trim() : file) ? button(attach, [icon('spark'), L('添加到对话', 'Add to chat')], 've-lite ve-edge', { 'data-home-ask': '', disabled: Boolean(busy) }) : null) : null)
+      (mode === 'text' ? content.trim() : file) ? button(attach, [icon('spark'), L('添加到对话', 'Add to chat')], 've-lite ve-edge', { 'data-home-ask': '', disabled: Boolean(busy) }) : null) : null,
+    mode === 'text' ? h('div', { className: 've-gap' },
+      h('strong', null, L('常用模板', 'Templates')),
+      button(() => go('solo'), [
+        tile('mic'), h('span', { className: 've-grow' },
+          h('strong', null, L('单人配音', 'Solo dubbing')),
+          h('span', { className: 've-dim' }, L('用自己的声音按时间配音，AI 逐句润色语气和节奏', 'Clone your voice, time each line and refine delivery with AI'))),
+        state.solo?.step > 1 ? h('span', { className: 've-dim' }, L('继续', 'Continue')) : null, icon('arrow'),
+      ], 've-item', { 'data-template': 'solo', disabled: !!busy })) : null)
 }

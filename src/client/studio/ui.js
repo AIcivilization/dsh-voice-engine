@@ -83,7 +83,17 @@ export const studioCss = `
 [data-studio] .ve-item .ve-dim {display:block;margin-top:3px;overflow-wrap:anywhere}
 [data-studio] .ve-note {padding:10px 12px;border-radius:10px;font-size:13px;background:var(--ve-soft);margin-top:10px;overflow-wrap:anywhere}
 [data-studio] .ve-warn {color:${T.danger};background:color-mix(in srgb,${T.danger} 8%,transparent)}
+[data-studio] .ve-solo-steps {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:14px 0}
+[data-studio] .ve-solo-steps .ve-btn {padding:7px 2px;color:var(--ve-accent)}
+[data-studio] .ve-solo-steps .ve-btn span {display:grid;place-items:center;border:1px solid currentColor;border-radius:50%;width:21px;height:21px;flex:none;font-size:12px}
+[data-studio] .ve-solo-steps .ve-btn:disabled {opacity:1;color:var(--ve-dim)}
+[data-studio] .ve-solo-steps .ve-btn[aria-current=step] {background:var(--ve-soft);color:var(--ve-accent);font-weight:600}
+[data-studio] .ve-solo-steps [aria-current=step] span {color:var(--primary-foreground,light-dark(#fff,#102d26));background:var(--ve-accent);border-color:var(--ve-accent)}
+[data-studio] .ve-solo-line {padding:13px 0;border-bottom:1px solid var(--ve-line);font-size:13px}
+[data-studio] .ve-solo-line .ve-btn {min-height:30px;padding:4px 8px}
+[data-studio] [data-solo-step] .ve-dim {overflow-wrap:anywhere}
 @container voice-studio (max-width:570px){
+  [data-studio] .ve-solo-steps .ve-btn {flex-direction:column;font-size:12px}
   [data-studio] .ve-head {gap:8px;padding-inline:6px}
   [data-studio] .ve-head nav button {padding-inline:9px}
   [data-studio] .ve-write {padding:13px 12px 7px}

@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>克隆声音 · 情绪注释试听</title>
+<style>
+*{box-sizing:border-box}
+:root{color:#152e32;background:#f4f6f4;font:15px/1.55 system-ui,"PingFang SC",sans-serif;--teal:#086960;--faint:#536a6b}
+body{max-width:1050px;margin:auto;padding:32px 24px}header,.line,nav,footer,.controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header,footer,.line{justify-content:space-between}
+h1{font-size:clamp(24px,4vw,34px);margin:4px 0 8px;letter-spacing:-.04em}p{margin:4px 0;color:var(--faint)}small{color:var(--faint);font-size:13px}
+a{color:var(--teal);text-underline-offset:4px}button,select{border:1px solid #cbd8d4;border-radius:9px;padding:9px 13px;background:#fff;font:inherit;color:inherit;cursor:pointer}
+button:hover,button:focus-visible,select:focus-visible{background:#ebf7f3;border-color:var(--teal)}button:active{transform:translateY(1px)}button:disabled,select:disabled{opacity:.6;cursor:default}
+.controls{margin:22px 0 12px}.controls select{margin-left:6px}
+#sentence{max-width:100%}#ref,#blind.active{background:#096960;color:white;border-color:#096960}#ref:hover{background:#06544c}
+#reference{flex-grow:1}
+section{margin:10px 0 18px;background:#fff;border:1px solid #dce4e2;border-radius:15px;padding:6px 18px}
+.row{display:grid;grid-template-columns:minmax(135px,1.25fr) repeat(5,1fr);gap:9px;align-items:center;padding:15px 0}
+.row+.row{border-top:1px solid #e6ecea}
+.row b{font-size:16px}.row small{display:block}.row button{font-size:14px;white-space:nowrap;padding:10px 4px}
+.play:before{content:"▶";color:#167668;font-size:11px;margin-right:7px}.play.playing:before,#ref.playing:before{content:"■";color:inherit}
+.play.playing,.play.playing:hover{background:#096960;color:white}.playing small{color:inherit}
+.play.picked:not(.playing){background:#e4f2ee;border-color:#086960}
+#ref:before{content:"▶";margin-right:8px;font-size:12px}
+#details{border-top:1px solid #e2eae7;min-height:108px;padding:15px 0 13px}
+#progress{height:3px;background:#dbeae6;overflow:hidden}#bar{display:block;width:0;height:100%;background:var(--teal)}
+#status{color:#0b6056;font-weight:600}strong{font-weight:600}
+summary{cursor:pointer;color:#075f56}details{margin-top:15px}footer{margin-top:25px;font-size:13px;color:var(--faint)}
+@media(max-width:800px){.row{grid-template-columns:repeat(5,1fr)}.row>div{grid-column:1/-1}.row>div small{display:inline;margin-left:9px}body{padding:18px 12px}.controls{gap:8px}}
+@media(max-width:610px){.row{grid-template-columns:repeat(3,1fr);gap:7px}section{padding:4px 10px}.row button{font-size:13px}select,button{font-size:14px;padding:7px}.controls label:first-child{display:flex;align-items:center;width:100%;white-space:nowrap}.controls label:first-child select{min-width:0;flex:auto}small{font-size:12px}nav{gap:8px}#details{min-height:136px}}
+</style>
+<header>
+<div><small>单人配音研究　/　AI 合成样音</small><h1>同一句话，换一种说法</h1></div>
+<nav><button id="blind">打乱并盲听</button><button id="reset" hidden>复原排序</button><button id="stop">停止播放</button></nav>
+</header>
+<p>先听参考音，再对比同一行的不同注释。各段保留原有音量，耳语后请勿突然调高音量。</p>
+<div class="controls">
+<label>台词<select id="sentence"><option value="1">你终于回来了，我一直在这里等你。</option><option value="2">我知道了，我们明天再见。</option></select></label>
+<label>参考音<select id="voice"><option value="">灵小柔</option><option value="alt">灵楷</option></select></label>
+<label>轮次<select id="take"><option value="0">第 1 轮</option><option value="1">第 2 轮</option><option value="2">第 3 轮</option></select></label>
+<button id="ref">听参考音</button>
+</div>
+<section>
+<div id="main"></div>
+<div id="progress"><i id="bar"></i></div>
+<div id="details" aria-live="polite"><div id="status"></div><p id="note"></p><small id="measurement"></small></div>
+</section>
+<p id="hint"></p>
+<details id="more"><summary>更多对照 · Ming 的情绪字段和声纹实验、MOSS Nano、Qwen3-TTS</summary><section id="extra"></section></details>
+<footer><span>238 次合成，含 5 次静音。时长与相似度来自原始音频，自动转写可能有误。</span><a href="results.csv" download>下载逐条记录 CSV</a></footer>
+<script src="clips.js"></script>
+<script>
+const $=id=>document.getElementById(id)
+const prompts={
+ plain:['无注释','只提供台词和克隆条件。'],
+ soft:['轻声耳语','压低声音，语速放慢，像怕惊醒睡着的孩子，轻声耳语。'],
+ loud:['兴奋报喜','提高音调，语速加快，像兴奋地向远处的朋友大声报喜。'],
+ joy:['藏不住笑','像见到久别的好友，发自内心地开心，带着藏不住的笑意。'],
+ hurt:['强忍委屈','强忍着委屈，假装没事，最后几个字带一点哽咽。'],
+ low:['慢速低声','基础属性设为慢速、低基频、低音量。'],high:['快速高声','基础属性设为快速、高基频、高音量。'],
+ happy:['高兴','标准情绪字段「高兴」'],sad:['悲伤','标准情绪字段「悲伤」'],
+ excited:['兴奋','实验用非标准情绪字段「兴奋」'],wronged:['委屈','实验用非标准情绪字段「委屈」']}
+const natural=['plain','soft','loud','joy','hurt']
+const rows=[
+ ['vox','VoxCPM2','本机 · 可控克隆',natural],['mimo','MiMo 2.5','云端 · 语音复刻',natural],['ming','Ming 0.5B','本机 · 自由指令',natural],
+ ['ming','Ming 情绪字段','标准情绪及非标准词',['plain','happy','sad','excited','wronged']],
+ ['spk','Ming 仅声纹','实验 · 不传参考语音片段',natural],
+ ['spk','Ming 声纹加情绪','结构化情绪，含两个非标准词',['plain','happy','sad','excited','wronged']],
+ ['spk','Ming 声纹加属性','语速、基频和音量',['plain','low','high']],
+ ['both','Ming 语音加声纹','实验 · 仅第一轮',natural],
+ ['moss','MOSS Nano','本机 · 100M',natural],['qwen','Qwen3-TTS','本机 · Base · 仅第一轮',natural]]
+const audio=new Audio()
+let mode=0,orders=[],chosen=null,current=null,start=0,end=0,token=0
+function halt(){
+ token++; audio.pause(); current?.classList.remove('playing');current=null
+ $('bar').style.width='0'
+}
+function describe(button){
+ if(!button){
+  $('status').textContent=mode===1?'每行已独立打乱，点「揭晓注释」查看答案。':'点一个片段，查看实际送给模型的指令。'
+  $('note').textContent=''; $('measurement').textContent='';return
+ }
+ const key=button.dataset.key
+ const [,offset,duration,sim,asr]=clips[key]
+ if(key==='ref'||key==='alt'){
+  $('status').textContent='参考样音 · '+(key==='ref'?'灵小柔':'灵楷')+' · '+duration.toFixed(1)+' 秒'
+  $('note').textContent='春天的早晨，河边的柳树刚刚发芽。几个孩子在草地上放风筝，老人们坐在长椅上聊天，一切都很安静。'
+  $('measurement').textContent='本机 Ming 合成，两段参考音使用相同文稿。';return
+ }
+ const tag=key.split('-').pop()
+ $('status').textContent=button.dataset.model+'　'+button.textContent
+ $('note').textContent=mode===1?'注释已隐藏。':prompts[tag][1]
+ $('measurement').textContent=mode===1?'揭晓后可查看自动转写及声纹相似度。':duration.toFixed(2)+' 秒　'+(sim===null?'原始输出为静音，未计算声纹。':'与参考音的声纹余弦 '+sim.toFixed(3)+'　·　自动转写「'+asr+'」')
+}
+async function play(button){
+ if(current===button){halt();return}
+ halt()
+ chosen?.classList.remove('picked')
+ chosen=button;chosen.classList.add('picked');describe(button)
+ current=button;button.classList.add('playing')
+ const [name,offset,len]=clips[button.dataset.key]
+ start=offset;end=offset+len
+ const active=token
+ try{
+  if(audio.getAttribute('src')!==name+'.mp3')audio.src=name+'.mp3'
+  audio.currentTime=start
+  await audio.play()
+ }catch(e){if(active===token){halt();$('measurement').textContent='播放失败，请用浏览器打开本页，保留同目录的 MP3。'}}
+}
+setInterval(()=>{
+ if(!current||audio.paused||audio.seeking)return
+ const dt=audio.currentTime-start
+ if(audio.currentTime>=end+.02)halt()
+ else $('bar').style.width=Math.max(0,Math.min(100,dt/(end-start)*100))+'%'
+},25)
+audio.onended=halt
+$('stop').onclick=halt
+$('ref').onclick=()=>play($('ref'))
+function draw(reveal=false){
+ const selected=reveal?chosen?.dataset.key:null, selectedGroup=chosen?.dataset.model
+ halt();chosen?.classList.remove('picked');chosen=null
+ $('main').replaceChildren();$('extra').replaceChildren()
+ const alt=$('voice').value, line=$('sentence').value
+ $('take').disabled=!!alt&&line==='1'
+ if($('take').disabled)$('take').value='0'
+ const trial=Number($('take').value)
+ $('ref').dataset.key=alt||'ref'
+ $('blind').textContent=mode===1?'揭晓注释':'打乱并盲听'
+ $('blind').classList.toggle('active',mode===1);$('reset').hidden=mode===0
+ rows.forEach(([id,title,kind,tags],index)=>{
+  if(index>=3&&alt)return
+  const seed=id==='mimo'?trial+1:[23,71,109][trial]
+  const prefix=[id+alt,line,seed,''].join('-')
+  const items=tags.filter(t=>clips[prefix+t])
+  if(!items.length)return
+  if(mode===1){
+   for(let j=items.length-1;j>0;j--){const k=Math.floor(Math.random()*(j+1));[items[j],items[k]]=[items[k],items[j]]}
+   orders[index]=items
+  }
+  const row=document.createElement('div');row.className='row'
+  const label=document.createElement('div')
+  const name=document.createElement('b'),sub=document.createElement('small')
+  name.textContent=title;sub.textContent=mode===1?'盲听':kind;label.append(name,sub);row.append(label)
+  ;(mode===2?orders[index]:items).forEach((t,j)=>{
+   const b=document.createElement('button');b.className='play'
+   b.dataset.key=prefix+t;b.dataset.model=title
+   b.textContent=(mode?String.fromCharCode(65+j)+(mode===2?' · ':''):'')+(mode===1?'':prompts[t][0])
+   b.onclick=()=>play(b);row.append(b)
+   if(b.dataset.key===selected&&selectedGroup===title){chosen=b;b.classList.add('picked')}
+  })
+  $(index<3?'main':'extra').append(row)
+ })
+ $('more').hidden=!$('extra').childElementCount
+ $('hint').textContent=alt?(trial?'本轮仅复测 Ming 在第二句上的表现。':'第二种音色只比较无注释、带笑和委屈。第二句增加了两轮 Ming 复测。'):'同一行使用相同的参考音和台词。每轮本机合成固定随机种子，云端为独立请求。'
+ if(selected===$('ref').dataset.key)chosen=$('ref')
+ describe(chosen)
+}
+$('blind').onclick=()=>{mode=mode===1?2:1;draw(mode===2)}
+$('reset').onclick=()=>{mode=0;draw()}
+for(const id of ['sentence','voice','take'])$(id).onchange=()=>{if(id==='voice')$('take').value='0';if(mode===2)mode=0;draw()}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')halt()})
+draw()
+</script>
+</html>
