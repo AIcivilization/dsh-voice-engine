@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; form-action 'none'; base-uri 'none'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>声音舞台 · 空间混音</title>
+    <style>
+      /*STYLE*/
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <span class="logo"><b></b><b></b><b></b><b></b><b></b></span>声音舞台
+      </div>
+      <div class="project">
+        <button id="projects" aria-haspopup="true" aria-expanded="false">
+          <span id="projectTitle">雨夜重逢</span><i data-lucide="chevron-down"></i>
+        </button>
+        <div id="menu" hidden>
+          <button id="menuUndo"><i data-lucide="undo-2"></i>撤销</button
+          ><button id="menuRedo"><i data-lucide="redo-2"></i>重做</button
+          ><button id="rename"><i data-lucide="pencil"></i>重命名</button>
+          <button id="blank"><i data-lucide="file-plus-2"></i>新建空白舞台</button>
+          <button id="open"><i data-lucide="folder-open"></i>打开本地工程</button>
+          <button id="menuResetLayout"><i data-lucide="panels-top-left"></i>恢复默认布局</button>
+          <hr />
+          <small>示例舞台</small>
+          <button data-demo="rain"><i data-lucide="cloud-rain"></i>雨夜重逢</button>
+          <button data-demo="people"><i data-lucide="users"></i>三人试音</button>
+        </div>
+      </div>
+      <button id="undo" title="撤销 ⌘ Z"><i data-lucide="undo-2"></i></button>
+      <button id="redo" title="重做 ⌘ ⇧ Z"><i data-lucide="redo-2"></i></button>
+      <span class="grow"></span>
+      <span class="tip"><i data-lucide="headphones"></i>建议佩戴耳机</span>
+      <button id="arrange" hidden title="AI 编排"><i data-lucide="sparkles"></i>AI<span>编排</span></button>
+      <button id="resetLayout" title="恢复默认布局"><i data-lucide="panels-top-left"></i><span>恢复布局</span></button>
+      <button id="expand" title="仅舞台全屏"><i data-lucide="maximize-2"></i></button>
+      <button id="save" title="保存工程和音频到本机"><i data-lucide="save"></i><span>保存工程</span></button>
+      <button class="primary" id="export"><i data-lucide="download"></i>导出 WAV</button>
+    </header>
+    <main>
+      <div id="stage">
+        <div id="scene"></div>
+        <div class="views glass">
+          <button class="grip" data-pane="stage"><i data-lucide="grip-vertical"></i></button>
+          <button class="active" data-view="0"><i data-lucide="box"></i>3D</button><button data-view="1">俯视</button
+          ><button data-view="2">正视</button>
+        </div>
+        <div class="zoom glass">
+          <button id="minus" title="缩小"><i data-lucide="minus"></i></button
+          ><button id="plus" title="放大"><i data-lucide="plus"></i></button
+          ><button id="fit" title="复位视角"><i data-lucide="scan"></i></button>
+        </div>
+        <div class="guide">
+          <span><i data-lucide="move"></i><span id="moveHint">拖动声源移位</span></span
+          ><span><i data-lucide="move-vertical"></i>拖动箭头升降</span
+          ><span><i data-lucide="orbit"></i>拖动空白处旋转视角</span>
+        </div>
+        <div id="drop" hidden>松开以添加音轨</div>
+      </div>
+      <aside id="inspector">
+        <button class="grip" data-pane="inspector"><i data-lucide="grip-vertical"></i></button>
+        <div id="editor" hidden>
+          <div class="line heading">
+            <span class="avatar" id="portrait"></span>
+            <div class="identity">
+              <input type="text" maxlength="24" id="name" aria-label="音轨名称" title="点击修改音轨名" /><span
+                id="location"
+              ></span>
+            </div>
+            <button id="delete" title="删除这条音轨及其声源"><i data-lucide="trash-2"></i></button>
+          </div>
+          <div class="source">
+            <button title="独听当前角色" id="listen"><i data-lucide="headphones"></i></button
+            ><button id="replace" title="更换音频"><span id="fileName"></span><i data-lucide="replace"></i></button>
+          </div>
+          <section>
+            <div class="line">
+              <h2>空间位置</h2>
+              <button id="motion" role="switch" aria-checked="false" title="设置起点、途经点和终点，播放时声源沿路径自动移动">移动路径<span class="switch"></span></button>
+            </div>
+            <div class="segment" id="ends" hidden>
+              <button data-end="0">起点</button><button data-end="2">途经点</button><button data-end="1">终点</button>
+            </div>
+            <div id="axes"></div>
+          </section>
+          <section class="volume">
+            <div class="line">
+              <h2>音量</h2>
+              <output id="gainRead"></output>
+            </div>
+            <div class="axis">
+              <i data-lucide="volume-1"></i><input id="gain" type="range" aria-label="音量" min="-36" max="12" step=".5" /><i
+                data-lucide="volume-2"
+              ></i>
+            </div>
+            <div class="line timing">
+              <label for="start">起始时间</label>
+              <div><input id="start" type="number" min="0" max="599" step=".1" />秒</div>
+            </div>
+          </section>
+        </div>
+        <div id="empty" hidden>
+          <i data-lucide="audio-lines"></i>
+          <h2>添加角色或音效</h2>
+          <p>选择示例声音，或将音频文件拖入舞台。</p>
+          <button class="secondary" id="emptyAdd">添加音轨</button>
+        </div>
+      </aside>
+      <div id="resizeInspector" class="splitter" role="separator" tabindex="0" aria-controls="inspector"
+        aria-label="属性栏宽度" aria-orientation="vertical" title="拖动调整属性栏宽度，双击恢复默认宽度"></div>
+    </main>
+    <div id="resizeTimeline" class="splitter" role="separator" tabindex="0" aria-controls="timeline"
+      aria-label="时间轴高度" aria-orientation="horizontal" title="拖动调整时间轴高度，双击恢复自动高度"></div>
+    <footer id="timeline">
+      <div class="transport">
+        <div class="line">
+          <button class="grip" data-pane="timeline"><i data-lucide="grip-vertical"></i></button>
+          <button id="add" class="secondary" title="添加角色、人声或环境音"><i data-lucide="plus"></i>添加音轨</button>
+        </div>
+        <div class="playback">
+          <button id="home" title="回到开头"><i data-lucide="skip-back"></i></button>
+          <button id="play" title="播放或暂停（空格）"><i data-lucide="play"></i></button>
+          <button id="loop" title="循环播放" aria-pressed="true"><i data-lucide="repeat"></i></button>
+          <div class="clock"><span id="elapsed">00:00.0</span><b>/</b><span id="duration">00:00.0</span></div>
+        </div>
+        <div class="effects">
+          <label id="roomLabel" title="场景混响"
+            ><i data-lucide="waves"></i
+            ><select id="room" aria-label="场景混响">
+              <option value="dry">无混响</option>
+              <option value="room">小房间</option>
+              <option value="porch">门廊</option>
+              <option value="hall">大厅</option></select
+            ><i data-lucide="chevron-down"></i
+          ></label>
+          <div class="segment" id="mode">
+            <button data-mode="0" title="保留音量和时序，居中播放">居中</button
+            ><button data-mode="1" class="active" title="试听位置、距离和混响">空间声</button>
+          </div>
+        </div>
+      </div>
+      <div class="ruler">
+        <div>角色与音效<span id="count"></span></div>
+        <div id="ticks"></div>
+      </div>
+      <div id="tracks"></div>
+      <div id="cursor"><span></span></div>
+    </footer>
+    <div id="dockPreview" hidden><span></span></div>
+    <dialog id="director" aria-labelledby="directorTitle">
+      <form id="directorForm">
+        <div class="line">
+          <h2 id="directorTitle"><i data-lucide="sparkles"></i>AI 编排</h2>
+          <button id="directorClose" type="button" title="关闭"><i data-lucide="x"></i></button>
+        </div>
+        <div class="segment" id="scope" role="group" aria-label="编排范围">
+          <button type="button" id="oneTrack" aria-pressed="false">当前音轨</button>
+          <button type="button" id="allTracks" aria-pressed="true">整个舞台</button>
+        </div>
+        <label for="direction">想听到什么效果？</label>
+        <textarea id="direction" rows="3" required maxlength="1000" autofocus></textarea>
+        <div id="suggestions"></div>
+        <small id="directorNote">使用 DSH 默认模型，只发送文字要求、音轨名称和舞台参数。音频保留在本机。</small>
+        <p id="directorError" role="alert" hidden></p>
+        <div class="line directorActions">
+          <span>应用后可撤销、手动微调</span>
+          <button id="direct" class="primary"><i data-lucide="sparkles"></i><span>应用编排</span></button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="dialog">
+      <form id="form">
+        <div class="line">
+          <h2 id="dialogTitle">添加角色或音效</h2>
+          <button id="cancel" type="button" title="关闭"><i data-lucide="x"></i></button>
+        </div>
+        <label id="promptLabel" for="newName">音轨名称</label>
+        <input id="newName" type="text" required maxlength="32" autocomplete="off" />
+        <div id="sourceChoice">
+          <label for="clipType">声音素材</label>
+          <select id="clipType"></select>
+          <button id="import" class="secondary" type="button"><i data-lucide="folder-open"></i>从本机导入音频</button>
+          <small>可多选人声、环境音和音效。每个文件都会新增一条独立音轨。</small>
+        </div>
+        <button id="confirm" class="primary">确定</button>
+      </form>
+    </dialog>
+    <input type="file" hidden id="projectFile" accept=".json,.stage" />
+    <input type="file" hidden id="audioFile" multiple accept="audio/*" />
+    <div id="notice" role="status" hidden></div>
+    <script>
+      /*BUNDLE*/
+    </script>
+  </body>
+</html>

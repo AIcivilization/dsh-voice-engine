@@ -10,6 +10,7 @@ import { HomePage } from './home.js'
 import { OPEN_EVENT, takePendingOpen } from './open.js'
 import { Recording } from './recording.js'
 import { SoloPage } from './solo.js'
+import { SoundStage } from './sound-stage.js'
 import { TranscriptView } from './listen.js'
 import { TranslatePage } from './translate.js'
 import { WorkPage } from './work.js'
@@ -55,12 +56,61 @@ export function StudioView(props) {
   return h(StudioSession, { ...props, key: String(props.sessionId ?? props.session?.sessionId ?? '') })
 }
 
+// 在工作台根节点上切换，保留表单、录音和正在播放的舞台。部分宿主只允许铺满窗口。
+function useStudioFullscreen(root) {
+  const [mode, setMode] = useState('')
+  useEffect(() => {
+    const sync = () => setMode(current => current === 'window' ? current : root.current?.matches(':fullscreen') ? 'screen' : '')
+    document.addEventListener('fullscreenchange', sync)
+    return () => document.removeEventListener('fullscreenchange', sync)
+  }, [])
+  useEffect(() => {
+    if (mode !== 'window') return
+    const element = root.current
+    const escape = event => {
+      if (event.key === 'Escape' && !event.defaultPrevented && !event.currentTarget.querySelector('dialog[open]')) setMode('')
+    }
+    // 舞台在独立文档里，键盘事件不会冒泡到工作台。
+    let stageDocument
+    const connectStage = () => {
+      stageDocument?.removeEventListener('keydown', escape)
+      stageDocument = element.querySelector('.ve-stage iframe')?.contentDocument
+      stageDocument?.addEventListener('keydown', escape)
+    }
+    connectStage()
+    element.addEventListener('load', connectStage, true)
+    document.addEventListener('keydown', escape)
+    return () => {
+      element.removeEventListener('load', connectStage, true)
+      document.removeEventListener('keydown', escape)
+      stageDocument?.removeEventListener('keydown', escape)
+    }
+  }, [mode])
+
+  async function toggle() {
+    const element = root.current
+    if (mode === 'window') return setMode('')
+    if (document.fullscreenElement === element) return document.exitFullscreen()
+    if (document.fullscreenEnabled) {
+      try {
+        await element.requestFullscreen()
+        return
+      } catch {
+        if (!element.isConnected) return
+      }
+    }
+    setMode('window')
+  }
+  return [mode, toggle]
+}
+
 function StudioSession(props) {
   const sessionId = String(props.sessionId ?? props.session?.sessionId ?? '')
   const [session] = useState(() => sessionState(sessionId))
   const [state, setState] = useState(session.read)
   const [restoring, setRestoring] = useState(() => sessionId && ['book', 'project'].includes(state.open?.kind))
   const root = useRef(null)
+  const [fullscreen, toggleFullscreen] = useStudioFullscreen(root)
   const { nav, mode, open, version } = state
   useEffect(() => session.observe(setState), [session])
 
@@ -126,6 +176,7 @@ function StudioSession(props) {
         : h(WorkPage, { ...detail, initialSelected: open.selected, initialChapter: open.chapter })
     }
     if (nav === 'works') return h(WorksList, { version, onOpen, go, session })
+    if (nav === 'stage') return h(SoundStage, { session, sessionId })
     if (nav === 'settings') return h(Settings, { go })
     if (nav === 'solo') return h(SoloPage, common)
     if (nav === 'translate') return h('div', null,
@@ -163,15 +214,23 @@ function StudioSession(props) {
           : nav === 'outlet' ? h(OutletCard, { open: true, onToggle: () => {} })
             : h(SourcesPage, { section: nav, choice: state.modelChoice, onChoice: modelChoice => session.update({ modelChoice }), onUse: useModel }))
   }
-  const tab = (id, label) => button(() => go(id), label, id === 'settings' ? 've-lite ve-edge' : '', { 'data-nav': id, 'aria-current': current === id ? 'page' : undefined })
-  return h('div', { ref: root, 'data-studio': '', 'data-conversation-composer-overlay': '' },
+  const tab = (id, label) => button(() => go(id), label, id === 'settings' ? 've-lite' : '', { 'data-nav': id, 'aria-current': current === id ? 'page' : undefined })
+  const screenLabel = fullscreen ? L('退出全屏', 'Exit full screen') : L('全屏', 'Full screen')
+  return h('div', { ref: root, 'data-studio': '', 'data-studio-fullscreen': fullscreen || undefined, 'data-conversation-composer-overlay': '' },
     h('style', null, studioCss),
-    h('div', { className: open ? 've-wrap ve-wide' : 've-wrap' },
+    h('div', { className: nav === 'stage' ? 've-wrap ve-stage' : open ? 've-wrap ve-wide' : 've-wrap' },
       h('div', { className: 've-row ve-head' },
         h('div', { className: 've-row ve-brand' }, h('span', { className: 've-logo' }, icon('voice', 21)), L('声音工作台', 'Voice Studio')),
         h('nav', { className: 've-row ve-tight', 'data-studio-nav': nav, 'aria-label': L('声音工作台', 'Voice Studio') },
-          tab('create', L('创作', 'Create')), tab('works', L('作品', 'Works'))),
-        tab('settings', [icon('gear'), L('设置', 'Settings')])),
+          tab('create', L('创作', 'Create')),
+          tab('stage', [icon('stage', 19), L('声音舞台', 'Sound Stage')]),
+          tab('works', L('作品', 'Works'))),
+        h('div', { className: 've-row ve-tight ve-edge ve-actions' },
+          tab('settings', [icon('gear'), L('设置', 'Settings')]),
+          button(toggleFullscreen, [icon(fullscreen ? 'shrink' : 'expand'), h('span', null, screenLabel)], 've-lite ve-fullscreen', {
+            title: fullscreen ? L('退出工作台全屏 (Esc)', 'Exit full screen (Esc)') : L('声音工作台全屏', 'Full screen Voice Studio'),
+            'aria-label': screenLabel, 'aria-pressed': Boolean(fullscreen),
+          }))),
       h('div', { className: 've-main' },
         nav === 'create' && mode === 'record' ? content() : null,
         h(Recording, { ...common, visible: nav === 'create' && mode === 'record', onReturn: () => go('record'), onDone: () => session.update({ version: session.read().version + 1 }) }),

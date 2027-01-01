@@ -1,6 +1,9 @@
 import { T, h } from '../core.js'
 
 const icons = {
+  expand: 'M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6',
+  shrink: 'M3 9h6V3m6 0v6h6M9 21v-6H3m12 6v-6h6',
+  stage: 'M4 13v-2a8 8 0 0 1 16 0v2M5 12H4a2 2 0 0 0-2 2v2a2 2 0 0 0 2 2h1zM19 12h1a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2h-1zM9 13v4m3-7v10m3-7v4',
   voice: 'M2 10v4M6 6v12M10 2v20M14 8v8M18 5v14M22 10v4',
   gear: 'M3 5h4m4 0h10M3 12h10m4 0h4M3 19h4m4 0h10M7 5a2 2 0 1 0 4 0 2 2 0 0 0-4 0M13 12a2 2 0 1 0 4 0 2 2 0 0 0-4 0M7 19a2 2 0 1 0 4 0 2 2 0 0 0-4 0',
   play: 'M6 4l13 8-13 8z', stop: 'M6 6h12v12H6z', down: 'M6 9l6 6 6-6', back: 'M15 5l-7 7 7 7', arrow: 'M9 5l7 7-7 7',
@@ -36,6 +39,14 @@ export const studioCss = `
 }
 [data-studio] .ve-wrap {max-width:890px;margin:0 auto;line-height:1.55}
 [data-studio] .ve-wide {max-width:1180px}
+[data-studio-fullscreen] {
+  --ve-bg:var(--dsw-alias-bg-layer-0,var(--background,light-dark(#fff,#17191c)));
+  background:var(--ve-bg);padding:0 14px 14px;overscroll-behavior:contain;
+}
+[data-studio-fullscreen=window] {position:fixed;inset:0;z-index:2147483646;width:100vw;height:100dvh}
+[data-studio-fullscreen] .ve-wrap {max-width:1200px}
+[data-studio-fullscreen] .ve-wide {max-width:none}
+[data-studio-fullscreen] .ve-head {position:sticky;top:0;z-index:10;background:var(--ve-bg)}
 [data-studio] .ve-row {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 [data-studio] .ve-tight {gap:4px}
 [data-studio] .ve-row > .ve-edge {margin-left:auto}
@@ -56,7 +67,14 @@ export const studioCss = `
 [data-studio] .ve-primary:hover:enabled {background:color-mix(in srgb,var(--ve-accent) 88%,#000)}
 [data-studio] .ve-btn[aria-current=page], [data-studio] .ve-filter[aria-pressed=true] {background:var(--ve-soft);color:var(--ve-accent);font-weight:600}
 [data-studio] .ve-head {border-bottom:1px solid var(--ve-line);padding:8px var(--ve-pad) 12px;gap:18px}
+[data-studio] .ve-actions {flex-wrap:nowrap}
+[data-studio] .ve-fullscreen {color:var(--ve-ink)}
 [data-studio] .ve-head nav button {font-size:14px;padding-inline:14px}
+[data-studio] .ve-head [data-nav=stage] {font-weight:650;color:var(--ve-accent);white-space:nowrap}
+[data-studio] .ve-head [data-nav=stage][aria-current=page] {background:var(--ve-accent);color:var(--primary-foreground,light-dark(#fff,#102d26))}
+[data-studio] .ve-stage {max-width:none;height:100%;display:flex;flex-direction:column}
+[data-studio] .ve-stage .ve-main {flex:1;display:flex;flex-direction:column;padding:10px 0 0;min-height:0}
+[data-studio] .ve-stage iframe {display:block;flex:1;width:100%;min-height:550px;border:0;border-radius:14px;color-scheme:dark}
 [data-studio] .ve-brand {font-size:16px;font-weight:650;gap:8px}
 [data-studio] .ve-logo, [data-studio] .ve-tile, [data-studio] .ve-orb {display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:10px;color:var(--ve-accent);background:var(--ve-soft)}
 [data-studio] .ve-logo {width:30px;height:30px;border-radius:9px;background:var(--ve-accent);color:var(--primary-foreground,light-dark(#fff,#102d26))}
@@ -97,6 +115,12 @@ export const studioCss = `
 [data-studio] .ve-solo-line {padding:13px 0;border-bottom:1px solid var(--ve-line);font-size:13px}
 [data-studio] .ve-solo-line .ve-btn {min-height:30px;padding:4px 8px}
 [data-studio] [data-solo-step] .ve-dim {overflow-wrap:anywhere}
+@container voice-studio (max-width:800px){
+  [data-studio] .ve-stage iframe {min-height:660px}
+}
+@container voice-studio (max-width:690px){
+  [data-studio] .ve-fullscreen span {display:none}
+}
 @container voice-studio (max-width:570px){
   [data-studio] .ve-solo-steps .ve-btn {flex-direction:column;font-size:12px}
   [data-studio] .ve-head {gap:8px;padding-inline:6px}
@@ -112,9 +136,12 @@ export const studioCss = `
   [data-studio] .ve-entry {gap:4px}
   [data-studio] .ve-xs {display:none}
 }
-@container voice-studio (max-width:405px){
+@container voice-studio (max-width:560px){
   [data-studio] .ve-head nav {order:3;flex-basis:100%}
   [data-studio] .ve-head nav button {flex:1}
+  [data-studio] .ve-head [data-nav=stage] {flex:auto}
+}
+@container voice-studio (max-width:405px){
   [data-studio] .ve-primary {padding-inline:12px}
   [data-studio] .ve-write textarea {min-height:158px}
   [data-studio] .ve-modes {gap:10px;justify-content:space-between}
