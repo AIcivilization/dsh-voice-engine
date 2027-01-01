@@ -83,7 +83,7 @@ export function ModelGuide({ status, onStatus, choice, onChoice, onUse }) {
         h('select', { 'data-local-model': '', disabled: busy, style: { ...S.input, width: 'auto', maxWidth: '100%' },
           value: provider.id, onChange: e => change(task, e.target.value) },
         candidates.map(m => h('option', { key: m.id, value: m.id },
-          m.name, status.providers.find(p => p.id === m.id)?.capabilities?.cloneDelivery ? L(' · 逐句定制语气', ' · Custom delivery') : '', m.id === best ? L(' · 推荐', ' · Recommended') : '', m.ready ? L(' · 已安装', ' · Installed') : '')))),
+          m.name, status.providers.find(p => p.id === m.id)?.capabilities?.cloneDelivery ? L(' · AI 配音导演', ' · AI Voice Director') : '', m.id === best ? L(' · 推荐', ' · Recommended') : '', m.ready ? L(' · 已安装', ' · Installed') : '')))),
       h('button', { type: 'button', style: S.button, 'data-model-sample': provider.id,
         title: L('听同一段中文样音，无需下载模型', 'Compare the same Chinese sample before downloading'),
         onClick: () => play(sample, { modelSample: provider.id }).catch(e => setError(e.message)) },

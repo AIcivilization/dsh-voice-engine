@@ -108,7 +108,7 @@ export const tagsOf = (p) => [
   p.costNote ? L(p.costNote, 'limited-time free') : '',
   p.setup?.type === 'ambient' ? L('免配置', 'no setup') : '',
   p.capabilities?.readings ? L('能查读音', 'reports pronunciation') : '',
-  p.capabilities?.cloneDelivery ? L('克隆 · 逐句定制语气', 'cloning · custom delivery') : p.capabilities?.clone ? L('能克隆', 'can clone') : '',
+  p.capabilities?.cloneDelivery ? L('克隆 · AI 配音导演', 'cloning · AI Voice Director') : p.capabilities?.clone ? L('能克隆', 'can clone') : '',
 ].filter(Boolean).join(' · ')
 
 // 来源勾选变了：音色库要跟着刷新

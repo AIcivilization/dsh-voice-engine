@@ -75,13 +75,22 @@ export function SourcesPage({ section, choice, onChoice, onUse } = {}) {
       h('div', { style: { ...S.muted, marginTop: 8 } }, L('命令清单发 /voice-help。', 'For commands send /voice-help.'))) : null)
 }
 
-/** 设置页：声音引擎的东西都搬进了声音工作台，这里只留入口 */
+// 安装后可直接进入单人配音，已有的草稿随当前会话保留。
 export function SettingsSection() {
   return h('div', { 'data-settings-launcher': '', style: { color: T.text, fontSize: 13, maxWidth: 620 } },
+    h('div', { style: S.card },
+      h('strong', { style: { fontSize: 16 } }, L('AI 配音导演', 'AI Voice Director')),
+      h('div', { style: { margin: '6px 0', lineHeight: 1.65 } },
+        L('克隆声音，导入带时间的台词，AI 根据上下文逐句设计语气和节奏。选中几个字设置重音或停顿，再对比试听原声和导演版。',
+          'Clone a voice and import a timed script. AI uses context to guide each line. Select words for emphasis or pauses, then compare the original and directed takes.')),
+      h('div', { style: { ...S.muted, marginBottom: 12 } },
+        L('本机可用 VoxCPM2。云端可用小米 MiMo 或 Fish Audio Drama 3，需自行配置 API Key。',
+          'Use VoxCPM2 locally, or bring your own API key for Xiaomi MiMo or Fish Audio Drama 3 online.')),
+      h(OpenStudioButton, { nav: 'solo', label: L('打开单人配音 →', 'Open solo dubbing →') })),
     h('div', { style: S.card },
       h('div', { style: S.title }, L('声音工作台', 'Voice Studio')),
       h('div', { style: { ...S.muted, marginBottom: 10, lineHeight: 1.6 } },
         L('在工作台里配音、转写或录音。进入设置可管理声音、模型和其他插件的使用权限。',
           'Dub, transcribe and record in the studio. Manage voices, models and plugin access in Settings.')),
-      h(OpenStudioButton, { nav: 'create', label: L('打开声音工作台 →', 'Open the Voice Studio →') })))
+      h(OpenStudioButton, { nav: 'create', secondary: true, label: L('打开声音工作台 →', 'Open the Voice Studio →') })))
 }

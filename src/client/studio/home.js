@@ -253,7 +253,7 @@ export function HomePage(props) {
       button(() => go('solo'), [
         tile('mic'), h('span', { className: 've-grow' },
           h('strong', null, L('单人配音', 'Solo dubbing')),
-          h('span', { className: 've-dim' }, L('用自己的声音按时间配音，AI 逐句润色语气和节奏', 'Clone your voice, time each line and refine delivery with AI'))),
+          h('span', { className: 've-dim' }, L('AI 配音导演 · 克隆声音，按时间轴逐句编排语气、节奏与重音', 'AI Voice Director · Clone your voice and direct timing, tone and emphasis'))),
         state.solo?.step > 1 ? h('span', { className: 've-dim' }, L('继续', 'Continue')) : null, icon('arrow'),
       ], 've-item', { 'data-template': 'solo', disabled: !!busy })) : null)
 }

@@ -1,7 +1,7 @@
 {
   "name": "dsh-voice-engine",
-  "version": "0.13.0",
-  "description": "DSH 公共声音引擎，支持朗读、本机转写、翻译配音和有声书。在单人配音中使用 VoxCPM2 或小米 MiMo 克隆声音，用自然语言逐句定制语气、情绪和节奏。 DSH voice engine for speech, local transcription, dubbing and audiobooks. Direct a cloned voice line by line with natural-language notes on tone, emotion and pacing using VoxCPM2 or Xiaomi MiMo.",
+  "version": "0.14.0",
+  "description": "AI 配音导演根据上下文逐句设计语气和节奏。克隆声音后，可选词调重音、加停顿，对比试听原声和导演版。支持 VoxCPM2、小米 MiMo 和 Fish Audio Drama 3。另有朗读、本机转写、翻译配音和有声书。 AI Voice Director guides tone and pacing line by line. Clone a voice, mark words for emphasis or pauses, and compare takes with VoxCPM2, Xiaomi MiMo or Fish Audio Drama 3. Includes local transcription, dubbing and audiobooks.",
   "keywords": [
     "dsh-plugin",
     "dsh-plugins",
@@ -33,7 +33,13 @@
     "speech-to-text",
     "translation",
     "翻译配音",
-    "dubbing"
+    "dubbing",
+    "AI 配音导演",
+    "voice-direction",
+    "voxcpm2",
+    "mimo",
+    "fish-audio",
+    "drama-3"
   ],
   "license": "MIT",
   "type": "module",
@@ -82,8 +88,8 @@
     "catalog": {
       "category": "provider",
       "summary": {
-        "en": "DSH voice engine for speech, local transcription, dubbing and audiobooks. Direct a cloned voice line by line with natural-language notes on tone, emotion and pacing using VoxCPM2 or Xiaomi MiMo.",
-        "zh": "DSH 公共声音引擎，支持朗读、本机转写、翻译配音和有声书。在单人配音中使用 VoxCPM2 或小米 MiMo 克隆声音，用自然语言逐句定制语气、情绪和节奏。"
+        "en": "AI Voice Director guides tone and pacing line by line. Clone a voice, mark words for emphasis or pauses, and compare takes with VoxCPM2, Xiaomi MiMo or Fish Audio Drama 3. Includes local transcription, dubbing and audiobooks.",
+        "zh": "AI 配音导演根据上下文逐句设计语气和节奏。克隆声音后，可选词调重音、加停顿，对比试听原声和导演版。支持 VoxCPM2、小米 MiMo 和 Fish Audio Drama 3。另有朗读、本机转写、翻译配音和有声书。"
       }
     }
   },

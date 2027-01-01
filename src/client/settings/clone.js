@@ -2,6 +2,7 @@
 import { API, L, S, T, api, h, pname, sourceListeners, useEffect, useRef, useState } from '../core.js'
 import { play, player, usePlayer } from '../player.js'
 import { CardHead } from './common.js'
+import { CredentialsCard } from './sources.js'
 import { VoiceRow } from '../voice-row.js'
 
 // —— 克隆声音：录一段或传一个录音文件，勾选同意，存成能克隆的声音 ——
@@ -174,8 +175,35 @@ export function CloudClone({ profile, provider, onInfo, onError }) {
   return h('div', { style: { ...box, color: T.ok } }, L(`可以用了：${provider.name}（${state.voiceId}），合成按字收费。`, `Ready on ${name} (${state.voiceId}); synthesis is billed per character.`))
 }
 
+// 使用原生对话框保留正在编辑的录音和文稿。账号登录在 Fish Audio 官网完成。
+function FishDialog({ close, ready }) {
+  const ref = useRef(null)
+  const [status, setStatus] = useState(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    const dialog = ref.current
+    dialog.showModal()
+    api('status').then(setStatus).catch(e => setError(e.message))
+    return () => dialog.close()
+  }, [])
+  const provider = status?.providers.find(p => p.id === 'fish')
+  const refresh = async next => {
+    const value = next ?? await api('status')
+    setStatus(value)
+    sourceListeners.forEach(fn => fn())
+    if (value.providers.some(p => p.id === 'fish' && p.on && p.ready)) ready()
+  }
+  return h('dialog', { ref, onCancel: close, 'aria-label': 'Fish Audio · Drama 3', className: 've-fish-dialog' },
+    h('div', { className: 've-row', style: { marginBottom: 10 } },
+      h('strong', null, L('接入 Fish Audio', 'Connect Fish Audio')),
+      h('button', { type: 'button', className: 've-btn ve-edge ve-lite', onClick: close }, L('关闭', 'Close'))),
+    provider ? h(CredentialsCard, { provider, setup: status.setups.fish, open: true, onToggle: close, onStatus: refresh })
+      : h('span', { role: 'status' }, error || L('读取配置…', 'Loading settings…')))
+}
+
 export function MyVoicesCard({ open, onToggle, initial, choose, onUse, solo = false }) {
   const [model, setModel] = useState(initial || '')
+  const [fishOpen, setFishOpen] = useState(false)
   usePlayer()
   const [info, setInfo] = useState(null)
   const [error, setError] = useState('')
@@ -244,40 +272,45 @@ export function MyVoicesCard({ open, onToggle, initial, choose, onUse, solo = fa
   }
   const profiles = info?.profiles ?? []
   const locals = (info?.providers ?? []).filter(p => p.kind === 'local' && p.ready)
-  const mimo = solo && info?.providers?.find(p => p.id === 'mimo' && p.ready)
+  const onlineModels = (info?.providers ?? []).filter(p => ['mimo', 'fish'].includes(p.id) && p.ready)
   const choices = solo ? [
-    ...locals.filter(p => p.id === 'voxcpm2'), ...(mimo ? [mimo] : []),
+    ...locals.filter(p => p.id === 'voxcpm2'), ...onlineModels,
     ...locals.filter(p => p.id !== 'voxcpm2'),
   ] : locals
   const selected = choices.find(p => p.id === model) || choices[0]
-  const online = selected?.id === 'mimo'
+  const fish = selected?.id === 'fish'
+  const online = fish || selected?.id === 'mimo'
   const can = !!selected || (!solo && (info?.providers ?? []).some(p => p.kind !== 'local'))
   const ready = Boolean(draft.name.trim() && audio && text.trim() && consent)
   const small = { ...S.button, height: 24, padding: '0 8px', fontSize: 12 }
   const asVoice = (p) => {
     const local = selected
     const code = p.codes.find(c => c.startsWith(local?.id + ':'))
-    return { code: code ?? 'clone:' + p.id, name: p.name + (local ? ' · ' + local.name : ''), free: true, kind: selected?.kind || 'local', status: code ? 'ok' : 'unavailable', hasSample: false, trialText: L('你好，这是用我自己的声音合成的。', 'Hello, this is my own voice.'), gender: p.gender }
+    return { code: code ?? 'clone:' + p.id, name: p.name + (local ? ' · ' + local.name : ''), free: !fish, kind: selected?.kind || 'local', status: code ? 'ok' : 'unavailable', hasSample: false, trialText: L('你好，这是用我自己的声音合成的。', 'Hello, this is my own voice.'), gender: p.gender }
   }
   const summary = !info ? '' : profiles.length ? L(`${profiles.length} 个`, `${profiles.length}`) : can ? L('录十几秒，就能用自己的声音', 'Record a few seconds to use your own voice') : L('现在没有能克隆的来源', 'No source can clone right now')
 
   return h('div', { 'data-voice-card': 'clone', style: solo ? undefined : S.card },
     solo ? h('div', { className: 've-dim' }, !info ? L('读取声音…', 'Loading voices…')
+      : fish ? L('Drama 3 支持逐句导演、选词演绎和停顿。试听和制作会把参考录音、原话、台词及标记发送给 Fish Audio，按量收费。请使用已授权的声音，并核对录音原话。', 'Drama 3 supports word-level direction and pauses. Paid previews and renders send the reference clip, transcript, lines and tags to Fish Audio. Use authorized voices and check the transcript.')
       : online ? L('小米 MiMo 支持逐句情绪注释。试听克隆效果和生成时会将参考录音、台词及所用注释发给小米，费用以平台为准。', 'MiMo supports delivery notes. Previews and generation send your recording, lines and notes to Xiaomi. Provider charges may apply.')
         : selected?.id === 'voxcpm2' ? L('VoxCPM2 在本机克隆和合成，支持 AI 逐句情绪注释。可以复用已有声音或录制新样音。', 'VoxCPM2 clones and renders locally with per-line delivery notes. Choose or record a voice.')
-          : L('要使用 AI 情绪注释，请选 VoxCPM2（本机）或小米 MiMo（云端）。可在「本机与在线服务」安装模型或配置密钥。', 'For AI delivery notes, use VoxCPM2 locally or Xiaomi MiMo online. Set them up in Local and online services.'))
+          : L('要使用 AI 情绪注释，请选 VoxCPM2（本机）、小米 MiMo 或 Fish Audio（云端）。可在「本机与在线服务」安装模型或配置密钥。', 'For AI delivery notes, use VoxCPM2 locally or MiMo or Fish Audio online. Set them up in Local and online services.'))
       : h(CardHead, { title: L('克隆声音', 'Cloned voices'), open, onToggle, summary }),
     open && info ? h('div', { style: { marginTop: 10 } },
       h('div', { className: 've-row', style: { marginBottom: 10 } },
         selected ? h('label', null, solo ? L('克隆模型　', 'Clone model  ') : L('本机克隆　', 'Clone locally  '),
           h('select', { value: selected.id, style: { ...S.input, width: 'auto' }, onChange: e => setModel(e.target.value) },
-            choices.map(p => h('option', { key: p.id, value: p.id }, pname(p) + (solo ? p.id === 'mimo' ? L(' · 云端', ' · Online') : L(' · 本机', ' · Local') : ''))))) : null,
+            choices.map(p => h('option', { key: p.id, value: p.id }, pname(p) + (solo ? p.id === 'fish' ? L(' · 云端收费', ' · Paid cloud') : p.id === 'mimo' ? L(' · 云端', ' · Online') : L(' · 本机', ' · Local') : ''))))) : null,
         choose && (info.localClone || solo) ? h('button', { type: 'button', style: small, onClick: () => choose('clone') },
-          solo ? L('本机与在线服务', 'Local and online services') : L('选择本机模型', 'Choose local model')) : null),
+          solo ? L('本机与在线服务', 'Local and online services') : L('选择本机模型', 'Choose local model')) : null,
+        solo && !onlineModels.some(p => p.id === 'fish') ? h('button', { type: 'button', style: small, 'data-fish-setup': '', onClick: () => setFishOpen(true) },
+          L('接入 Drama 3 · 获取 API Key', 'Connect Drama 3 · Get API key')) : null),
+      fishOpen ? h(FishDialog, { close: () => setFishOpen(false), ready: () => { setModel('fish'); setFishOpen(false) } }) : null,
       profiles.map((p) => h('div', { key: p.id, 'data-voice-profile': p.id },
         h('div', { style: { display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' } },
-          h('div', { style: { flex: '1 1 150px', minWidth: 0 } }, h(VoiceRow, { voice: asVoice(p), compact: true })),
-          selected && onUse && asVoice(p).status === 'ok' ? h('button', { type: 'button', style: solo ? S.primary : small, onClick: () => solo ? onUse(asVoice(p).code, asVoice(p).name) : onUse(asVoice(p).code) }, online ? L('用 MiMo 云端配音', 'Use MiMo online') : solo ? L('用这个声音', 'Use this voice') : L('用于创作', 'Use voice')) : null,
+          h('div', { style: { flex: '1 1 150px', minWidth: 0 } }, h(VoiceRow, { key: asVoice(p).code, voice: asVoice(p), compact: true })),
+          selected && onUse && asVoice(p).status === 'ok' ? h('button', { type: 'button', style: solo ? S.primary : small, onClick: () => solo ? onUse(asVoice(p).code, asVoice(p).name) : onUse(asVoice(p).code) }, fish ? L('用 Drama 3 配音', 'Use Drama 3') : online ? L('用 MiMo 云端配音', 'Use MiMo online') : solo ? L('用这个声音', 'Use this voice') : L('用于创作', 'Use voice')) : null,
           h('button', { type: 'button', onClick: () => play(`ref:${p.id}`, { cloneRef: p.id }).catch((e) => setError(e.message)), title: p.text, style: small }, player.key === `ref:${p.id}` ? L('停止', 'Stop') : L('原录音', 'Original')),
           solo ? null : h('button', { type: 'button', onClick: () => remove(p.id), style: { ...small, ...(removing === p.id ? { color: T.danger, borderColor: T.danger } : {}) } }, removing === p.id ? L('确认删除', 'Confirm') : L('删除', 'Delete'))),
         // 要训练的云端来源（火山引擎）：一家一块
@@ -312,6 +345,6 @@ export function MyVoicesCard({ open, onToggle, initial, choose, onUse, solo = fa
           h('input', { type: 'checkbox', checked: consent, onChange: (e) => setConsent(e.target.checked), style: { marginTop: 3 } }),
           h('span', { style: { fontSize: 12.5, lineHeight: 1.6 } }, info.consent)),
         h('button', { type: 'button', onClick: save, disabled: !ready || Boolean(busy), style: { ...S.primary, ...(!ready ? { opacity: 0.45, cursor: 'default' } : {}) } }, busy === 'save' ? L('保存中…', 'Saving…') : L('保存', 'Save')),
-        h('div', { style: { ...S.muted, marginTop: 6 } }, online ? L('保存时录音留在本机。用 MiMo 试听和合成时会上传参考录音。', 'Saved locally. MiMo uploads the reference for preview and synthesis.') : L('录音保存在这台电脑上。可在选声时切换已启用的本机模型，免费离线合成。', 'Recordings stay on this computer. Choose any enabled local cloning model for free offline synthesis.'))) : null) : null,
+        h('div', { style: { ...S.muted, marginTop: 6 } }, online ? L('保存时录音留在本机。云端试听和合成时会上传参考录音。', 'Saved locally. The reference is uploaded for cloud previews and synthesis.') : L('录音保存在这台电脑上。可在选声时切换已启用的本机模型，免费离线合成。', 'Recordings stay on this computer. Choose any enabled local cloning model for free offline synthesis.'))) : null) : null,
     error ? h('div', { style: { ...S.muted, color: T.danger, marginTop: 8 } }, error) : null)
 }

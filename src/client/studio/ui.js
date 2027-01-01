@@ -89,6 +89,11 @@ export const studioCss = `
 [data-studio] .ve-solo-steps .ve-btn:disabled {opacity:1;color:var(--ve-dim)}
 [data-studio] .ve-solo-steps .ve-btn[aria-current=step] {background:var(--ve-soft);color:var(--ve-accent);font-weight:600}
 [data-studio] .ve-solo-steps [aria-current=step] span {color:var(--primary-foreground,light-dark(#fff,#102d26));background:var(--ve-accent);border-color:var(--ve-accent)}
+[data-studio] .ve-fish-dialog {width:min(90vw,510px);max-height:85vh;border:1px solid var(--ve-line);border-radius:16px;color:var(--ve-ink);background:var(--background,light-dark(#fff,#212325));padding:18px}
+[data-studio] .ve-fish-dialog::backdrop {background:rgba(0,0,0,.4)}
+[data-studio] .ve-director-words {display:block;box-sizing:border-box;width:100%;border:1px solid var(--ve-line);border-radius:8px;resize:vertical;min-height:40px;line-height:1.65;background:transparent;color:inherit;font:inherit;font-size:15px;padding:8px 10px;margin:6px 0;user-select:text;-webkit-user-select:text}
+[data-studio] .ve-director-words:focus {outline:1px solid var(--ve-accent)}
+[data-studio] .ve-director .ve-cue {background:var(--ve-soft);color:var(--ve-accent);max-width:100%;white-space:normal}
 [data-studio] .ve-solo-line {padding:13px 0;border-bottom:1px solid var(--ve-line);font-size:13px}
 [data-studio] .ve-solo-line .ve-btn {min-height:30px;padding:4px 8px}
 [data-studio] [data-solo-step] .ve-dim {overflow-wrap:anywhere}

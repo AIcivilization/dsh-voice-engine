@@ -226,12 +226,16 @@ export function EngineCard({ status, open, onToggle, settingsBusy, setSetting, o
 
 function CloneDeliveryInfo({ provider }) {
   if (!provider.capabilities?.cloneDelivery) return null
+  if (provider.id === 'fish') return h('div', { 'data-clone-delivery': provider.id, className: 've-note', style: { marginBottom: 12 } },
+    h('strong', null, L('AI 配音导演 · Drama 3', 'AI Voice Director · Drama 3')),
+    h('div', null, L('在「单人配音」中逐句指导克隆声音，例如「开头轻声试探，结尾带一点笑意」。可选中几个字设置耳语、重音或停顿。', 'Direct a cloned voice in Solo dubbing. Try “Start tentatively and end with a hint of a smile.” Select words to whisper, stress or pause.')),
+    h('div', { className: 've-dim', style: { marginTop: 5 } }, L('云端合成会发送台词和标记，克隆还会发送参考录音和原话。每百万 UTF-8 字节 50 美元，约每千汉字 0.15 美元。', 'Fish Audio receives the script and tags, plus the clip and transcript for cloning. Pricing is $50 per million UTF-8 bytes.')))
   return h('div', { 'data-clone-delivery': provider.id, style: { margin: '10px 0', padding: '10px 12px', borderLeft: '3px solid ' + T.accent, background: T.layer, borderRadius: 6, lineHeight: 1.6 } },
-    h('strong', null, L('克隆声音的逐句演绎控制', 'Direct your cloned voice line by line')),
+    h('strong', null, L('AI 配音导演 · 逐句定制演绎', 'AI Voice Director · Direct each line')),
     h('div', { style: { marginTop: 3 } }, L(
       '在「创作 → 文字配音 → 单人配音」中，用自然语言定制每句的语气、情绪和节奏。可采用 AI 建议，也可自己写，例如「开头轻声试探，结尾带一点笑意」。注释只指导演绎，不写入台词。',
       'In Create → Dubbing → Solo dubbing, describe the tone, emotion and pacing of each line. Edit the AI suggestions or write your own, such as “Start tentatively and end with a hint of a smile.” These notes stay separate from the script.')),
-    h('div', { style: { ...S.muted, marginTop: 4 } }, L('支持三档润色强度，可对比试听原声与润色效果。', 'Choose from three intensity levels and compare the original and polished takes.'),
+    h('div', { style: { ...S.muted, marginTop: 4 } }, L('支持三档演绎强度，可对比试听原声与导演版。', 'Choose from three intensity levels and compare the original and polished takes.'),
       provider.network ? L('云端合成会将参考录音、台词和注释发送给小米。', ' Cloud synthesis sends your recording, lines and notes to Xiaomi.')
         : L('语音在本机合成。', ' Speech is synthesized on this device.')))
 }
@@ -242,6 +246,8 @@ function CloneDeliveryInfo({ provider }) {
  */
 export function CredentialsCard({ provider, setup, open, onToggle, onStatus }) {
   const moss = provider.id === 'moss-pro'
+  const fish = provider.id === 'fish'
+  const verify = moss || fish
   const fields = provider.setup?.fields ?? []
   const empty = () => Object.fromEntries(fields.map((f) => [f.key, '']))
   const [form, setForm] = useState(empty)
@@ -265,7 +271,7 @@ export function CredentialsCard({ provider, setup, open, onToggle, onStatus }) {
   }
   const filled = provider.setup?.optional ? fields.some((f) => String(form[f.key] ?? '').trim()) : fields.every((f) => String(form[f.key] ?? '').trim())
   const save = () => run('save', async () => {
-    const r = await api('saveCredentials', { provider: provider.id, ...form, ...(moss ? { enable: true } : provider.custom ? { test: false } : {}) }, 60000)
+    const r = await api('saveCredentials', { provider: provider.id, ...form, ...(verify ? { enable: true } : provider.custom ? { test: false } : {}) }, 60000)
     setForm(empty())
     setAccountVersion(v => v + 1)
     onStatus(r.status)
@@ -299,15 +305,16 @@ export function CredentialsCard({ provider, setup, open, onToggle, onStatus }) {
       h(CloneDeliveryInfo, { provider }),
       h('div', { style: { ...S.muted, marginBottom: 10 } },
         configured ? setup.detail : setup?.help,
+        fish ? h('div', { style: { marginTop: 4 } }, L('请自行取得声音授权并遵守平台条款。API 单独计费。密钥保存在本机，验证时不试读。', 'Use authorized voices only. API credit is separate from app subscriptions. Keys are saved locally. Verification does not generate audio.')) : null,
         // 去哪里拿 Key：点了在浏览器里打开
         setup?.links?.length ? h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 4 } },
-          setup.links.map((link) => h('a', { key: link.url, href: link.url, target: '_blank', rel: 'noopener noreferrer', 'data-voice-link': '', style: { color: T.accent, fontSize: 12.5, textDecoration: 'underline', cursor: 'pointer' } }, `${link.label} ↗`))) : null,
+          setup.links.map((link) => h('a', { key: link.url, href: link.url, target: '_blank', rel: 'noopener noreferrer', 'data-voice-link': '', style: { color: T.accent, fontSize: 12.5, fontWeight: fish && link === setup.links[0] ? 650 : undefined, textDecoration: 'underline', cursor: 'pointer' } }, `${link.label} ↗`))) : null,
         setup?.problem ? h('div', { style: { color: T.danger } }, setup.problem) : null),
-      moss && setup?.fromEnv ? null : fields.map(field),
+      verify && setup?.fromEnv ? null : fields.map(field),
       h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 8 } },
-        moss && setup?.fromEnv ? null : h('button', { type: 'button', onClick: save, disabled: Boolean(busy) || !filled, style: { ...S.primary, ...(!filled ? { opacity: 0.45, cursor: 'default' } : {}) } }, busy === 'save' ? L('保存中…', 'Saving…') : moss ? L('验证并启用', 'Verify and enable') : provider.custom ? L('保存密钥，不试读', 'Save key without synthesis') : L('保存并检测', 'Save and check')),
-        !moss || configured ? h('button', { type: 'button', onClick: check, disabled: Boolean(busy), style: S.button }, busy === 'check' ? L('检测中…', 'Checking…') : moss ? L('同步公开音色', 'Sync public voices') : provider.custom ? L('试读检测（可能收费）', 'Test (may incur a charge)') : L('检测', 'Check')) : null,
-        moss && configured && !provider.on && provider.ready ? h('button', { type: 'button', disabled: !!busy, style: S.button,
+        verify && setup?.fromEnv ? null : h('button', { type: 'button', onClick: save, disabled: Boolean(busy) || !filled, style: { ...S.primary, ...(!filled ? { opacity: 0.45, cursor: 'default' } : {}) } }, busy === 'save' ? L('保存中…', 'Saving…') : verify ? L('验证并启用', 'Verify and enable') : provider.custom ? L('保存密钥，不试读', 'Save key without synthesis') : L('保存并检测', 'Save and check')),
+        !verify || configured ? h('button', { type: 'button', onClick: check, disabled: Boolean(busy), style: S.button }, busy === 'check' ? L('检测中…', 'Checking…') : moss ? L('同步公开音色', 'Sync public voices') : provider.custom ? L('试读检测（可能收费）', 'Test (may incur a charge)') : L('检测', 'Check')) : null,
+        verify && configured && !provider.on && provider.ready ? h('button', { type: 'button', disabled: !!busy, style: S.button,
           onClick: () => run('enable', async () => { await api('engineSettings', { sources: { [provider.id]: true } }); await onStatus() }) },
           L('启用', 'Enable')) : null,
         configured && provider.setup?.actions?.includes('scan') ? h('button', { type: 'button', onClick: scan, disabled: Boolean(busy), style: S.button, title: L('未授权的音色不扣量，可用的每个合成两个字', 'Unlicensed voices are free to test. Ready ones use two characters each') }, busy === 'scan' ? L('扫描中，约一分钟…', 'Scanning, about a minute…') : L('找出能用的音色', 'Find ready voices')) : null,

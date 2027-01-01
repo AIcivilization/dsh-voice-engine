@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>同一句，三种声音模型 · AI 配音导演</title>
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}
+:root{font:15px/1.55 system-ui,"PingFang SC",sans-serif;color:#182f34;background:#f3f6f4;--m:#597171;--t:#006557}
+body{margin:auto;max-width:960px;padding:36px 24px}
+header,section,.bar,.extra,footer{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+header,footer{justify-content:space-between}
+h1{font-size:clamp(23px,4vw,33px);margin:6px 0;letter-spacing:-.035em}
+h2{font-size:18px;margin:0}p{margin:4px 0;color:var(--m)}small{font-size:13px;color:var(--m)}
+.eyebrow{color:var(--t);font-weight:650;letter-spacing:.08em}
+button,select{padding:9px 14px;border:1px solid #c9d8d3;border-radius:10px;font:inherit;color:inherit;background:white;cursor:pointer}
+button:hover,button:focus-visible,select:focus-visible{border-color:var(--t);outline-color:var(--t);background:#eef7f3}
+button[aria-pressed=true],.play.playing{background:var(--t);color:white;border-color:var(--t)}
+select{max-width:100%}
+.bar{margin:25px 0 14px}
+#blind{margin-left:auto}
+section{display:block;background:#fff;border:1px solid #dce4e1;border-radius:18px;padding:16px 20px;margin-bottom:18px}
+.row{display:grid;align-items:center;grid-template-columns:minmax(126px,1.25fr) repeat(5,1fr);gap:10px;padding:14px 0}
+.row+.row{border-top:1px solid #e7eeea}
+.row small{display:block}
+.play{font-size:14px;white-space:nowrap;padding:10px 6px}
+.play::before{content:'▶';font-size:10px;display:inline-block;margin-right:6px}
+.play.playing::before{content:'■'}
+header .play{padding:12px 18px}
+#status{padding:14px 16px;background:#eaf5f1;border-radius:10px;min-height:80px}
+#status b{color:var(--t)}
+progress{display:block;width:100%;height:5px;margin-top:10px;accent-color:var(--t)}
+.extra{margin-top:14px;gap:8px}
+.extra .play{padding-inline:13px}
+a{color:var(--t)}
+footer{margin-top:20px;color:var(--m);font-size:13px}
+@media(max-width:720px){body{padding:20px 14px}section{padding:8px 12px 12px}.row{grid-template-columns:repeat(5,1fr);gap:5px}.row>div{grid-column:1/-1;display:flex;gap:10px;align-items:center}.row .play{font-size:13px;padding:9px 0}.play::before{margin-right:2px}.row small{display:inline}#blind{margin-left:0}.bar{gap:8px}.extra .play{padding:8px}.row .play::before{display:none}.row .playing::before{display:inline}select{font-size:14px}h2{margin-top:6px}}
+</style>
+<header>
+<div><div class="eyebrow">声音工作台　/　AI 配音导演</div>
+<h1>同一句，三种声音模型</h1>
+<p>先听灵小柔的合成参考音，再比较同一句的情绪和音色。</p></div>
+<button class="play" data-id="ref">听参考音 · 9 秒</button></header>
+<div class="bar">
+<select id="line" aria-label="切换台词"><option value="2">我知道了，我们明天再见。</option><option value="1">你终于回来了，我一直在这里等你。</option></select>
+<select id="take" aria-label="采样轮次"><option value="0">第一轮</option><option value="1" selected>第二轮</option><option value="2">第三轮</option></select>
+<button id="blind" aria-pressed="false">打乱盲听</button></div>
+<section>
+<div id="grid"></div>
+<div id="status" role="status"><b id="now">选择一个版本</b><div id="hint">推荐先听「带笑」与「委屈」。切换轮次可以检查结果是否稳定。</div><progress value="0" max="1"></progress></div>
+</section>
+<section id="detail">
+<h2>Drama 3　·　句内表演</h2>
+<p>切换台词可听不同的局部指导。点击后显示这次用的标记。</p>
+<div class="extra"></div>
+</section>
+<p>90 条同条件对照，另有 15 条局部控制测试。保留自然时长和音量差异。报喜可能较响，请调低音量再听。</p>
+<footer><span>全部为 AI 合成　·　Drama 3 为本机 MLX 3bit　·　Built with Fish Audio</span>
+<a id="csv" href="results.csv" download="results.csv">下载测量数据</a></footer>
+<audio src="takes.mp3" preload="metadata"></audio>
+<script src="clips.js"></script>
+<script>
+const $=q=>document.querySelector(q),audio=$('audio'),line=$('#line'),take=$('#take'),blind=$('#blind')
+const engines={vox:['VoxCPM2','本机 · 4bit'],mimo:['小米 MiMo','云端 · 2.5'],drama:['Drama 3','本机 · 3bit']}
+const notes={plain:['无指导','仅使用参考声音和台词。'],joy:['带笑','像见到久别的好友，发自内心地开心，带着藏不住的笑意。'],hurt:['委屈','强忍着委屈，假装没事，最后几个字带一点哽咽。'],soft:['耳语','压低声音，语速放慢，像怕惊醒睡着的孩子，轻声耳语。'],loud:['报喜','提高音调，语速加快，像兴奋地向远处的朋友大声报喜。'],
+pause:['句中停顿','我知道了，[pause]我们明天再见。'],whisper:['后半句耳语','我知道了，<whisper>我们明天再见。</whisper>'],end:['叹气与耳语','[故作轻松]我知道了，[sigh]<whisper>我们明天再见。</whisper>'],stress:['重读和放慢','你<emphasis>终于</emphasis>回来了，我<slow>一直</slow>在这里等你。'],turn:['从惊喜转向轻声','[没料到会重逢，惊喜地喊出来]你终于回来了，[pause]<soft>我一直在这里等你。</soft>']}
+let order=Object.keys(engines),hidden=false,active,frame
+function element(tag,txt){const node=document.createElement(tag);node.textContent=txt;return node}
+function stop(){cancelAnimationFrame(frame);audio.pause();if(active)active.classList.remove('playing');active=null}
+function reset(){stop();$('#now').textContent='选择一个版本';$('#hint').textContent=hidden?'按同一列对比 A、B、C，揭晓后位置不变。':'试试对比同一行的不同表演，或同一列的不同模型。';$('progress').value=0}
+function key(engine,tag){return [engine,line.value,(engine==='mimo'?[1,2,3]:[23,71,109])[take.value],tag].join('-')}
+function button(engine,tag,label){const b=element('button',notes[tag][0]);b.className='play';b.dataset.id=key(engine,tag);b.dataset.label=label;b.title=notes[tag][1];b.setAttribute('aria-label',label+' '+notes[tag][0]);return b}
+function draw(){
+  reset();$('#grid').replaceChildren();$('#detail').hidden=hidden
+  order.forEach((engine,i)=>{
+    const row=element('div','');row.className='row'
+    const name=element('div',''),label=hidden?'版本 '+String.fromCharCode(65+i):engines[engine][0]
+    name.append(element('b',label),element('small',hidden?'盲听中':engines[engine][1]))
+    row.append(name,...['plain','joy','hurt','soft','loud'].map(tag=>button(engine,tag,label)))
+    $('#grid').append(row)
+  })
+  const tags=line.value==='2'?['plain','pause','whisper','end']:['plain','stress','turn']
+  $('.extra').replaceChildren(...tags.map(t=>button('drama',t,'Drama 3')))
+}
+blind.onclick=()=>{
+  hidden=!hidden
+  if(hidden)for(let i=order.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[order[i],order[j]]=[order[j],order[i]]}
+  blind.textContent=hidden?'揭晓模型':'打乱盲听';blind.setAttribute('aria-pressed',String(hidden));draw()
+}
+line.onchange=take.onchange=draw
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('button.play');if(!b)return
+  const same=active===b;stop();if(same)return
+  active=b;b.classList.add('playing')
+  const k=b.dataset.id,[start,sec,sim]=clips[k]
+  const [title,hint]=k==='ref'?['灵小柔','春天的早晨，河边的柳树刚刚发芽。几个孩子在草地上放风筝，老人们坐在长椅上聊天，一切都很安静。']:notes[k.split('-').pop()]
+  $('#now').textContent=(b.dataset.label||'参考音')+' · '+title+'　'+sec.toFixed(2)+' 秒'+(!hidden&&sim!=null?'　声纹余弦 '+sim.toFixed(3):'')
+  $('#hint').textContent=hint
+  function tick(){if(active!==b)return;const pos=audio.currentTime-start;$('progress').value=Math.min(1,Math.max(0,pos/sec));if(pos>=sec+.08||audio.ended)stop();else frame=requestAnimationFrame(tick)}
+  try{audio.currentTime=start;await audio.play();tick()}catch{if(active===b){stop();$('#hint').textContent='播放失败，请确认音频文件和网页位于同一目录。'}}
+})
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()})
+draw()
+</script>
+</html>

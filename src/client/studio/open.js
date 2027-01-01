@@ -164,13 +164,13 @@ export function HeroStudioButton(props) {
 }
 
 /** 设置页等处的「打开声音工作台」按钮；nav 指定打开哪一页 */
-export function OpenStudioButton({ nav = '', label }) {
+export function OpenStudioButton({ nav = '', label, secondary = false }) {
   const [note, setNote] = useState('')
   const open = async () => {
     const r = await (nav ? openStudioAt(nav) : openStudioAnywhere())
     setNote(OPEN_NOTE[r]?.() ?? '')
   }
   return h('div', { 'data-open-studio': '' },
-    h('button', { type: 'button', onClick: open, style: { ...S.primary, height: 32, padding: '0 16px', fontSize: 13.5 } }, label ?? L('打开声音工作台 →', 'Open the Voice Studio →')),
+    h('button', { type: 'button', onClick: open, style: { ...(secondary ? S.button : S.primary), height: 32, padding: '0 16px', fontSize: 13.5 } }, label ?? L('打开声音工作台 →', 'Open the Voice Studio →')),
     note ? h('div', { style: { ...S.muted, marginTop: 6 } }, note) : null)
 }

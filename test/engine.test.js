@@ -443,7 +443,7 @@ test('来源勾选：插件自己也只用勾选了的，默认音色跟着换',
 test('来源注册：三家各有方向和能力；加一家不用改别处，音色、勾选、对外开放、合成都认它', async () => {
   const { env, deps } = await setup()
   const registry = await import('../lib/engine/registry.js')
-  const expected = [['xfyun', 'cloud-paid'], ['edge', 'cloud-free'], ['ming', 'local'], ['moss', 'local'], ['kokoro-onnx', 'local'], ['voxcpm2', 'local'], ['voicestudio', 'local'], ['mimo', 'cloud-free'], ['deepseek', 'cloud-paid'], ['volc', 'cloud-paid'], ['moss-pro', 'cloud-paid']]
+  const expected = [['xfyun', 'cloud-paid'], ['edge', 'cloud-free'], ['ming', 'local'], ['moss', 'local'], ['kokoro-onnx', 'local'], ['voxcpm2', 'local'], ['voicestudio', 'local'], ['mimo', 'cloud-free'], ['deepseek', 'cloud-paid'], ['volc', 'cloud-paid'], ['moss-pro', 'cloud-paid'], ['fish', 'cloud-paid']]
   if (process.platform === 'win32' && process.arch === 'x64') expected.push(['windows', 'local'])
   const { macNative, windowsX64 } = await import('../lib/engine/local-guide.js')
   if (windowsX64 || macNative) expected.push(['qwen3-tts', 'local'])

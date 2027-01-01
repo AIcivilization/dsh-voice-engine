@@ -9,7 +9,7 @@ import { Waveform, clock, useClip } from './audio.js'
 import { ASK_NOTE, Message, small, useAddToChat, useAskAI } from './common.js'
 import { Timeline } from './timeline.js'
 import { supportsNotes } from '../../../lib/solo-controls.js'
-import { NoteInput, Strength } from './delivery.js'
+import { DirectorInput, Strength } from './delivery.js'
 import { EmotionPicker } from '../settings/design.js'
 import { VoicePicker } from './voice-picker.js'
 
@@ -343,7 +343,7 @@ function QuickEdit({ workId, clip, lines, roles, busy, timed, onApply }) {
       h('button', { type: 'button', onClick: () => setOpen(open === 'voice' ? '' : 'voice'), style: small() }, L('换声音', 'Voice')),
       h('button', { type: 'button', onClick: () => setOpen(open === 'role' ? '' : 'role'), style: small() }, L('改角色', 'Role')),
       lines.length === 1 ? h('button', { type: 'button', onClick: () => setOpen(open === 'text' ? '' : 'text'), style: small() }, L('改字', 'Text')) : null,
-      lines.length === 1 && supportsNotes(lines[0].voice) ? h('button', { type: 'button', onClick: () => setOpen(open === 'delivery' ? '' : 'delivery'), style: small() }, L('情绪注释', 'Delivery note')) : null,
+      lines.length === 1 && supportsNotes(lines[0].voice) ? h('button', { type: 'button', onClick: () => setOpen(open === 'delivery' ? '' : 'delivery'), style: small() }, L('AI 配音导演', 'AI Voice Director')) : null,
       lines.length && lines.every(l => l.voice?.startsWith('ming:')) ? h(EmotionPicker, {
         value: emotions.size === 1 ? [...emotions][0] : '?', disabled: Boolean(busy),
         onChange: value => onApply([{ op: 'emotion', select: { ids }, value }], L('调节情绪', 'Set emotion')),
@@ -605,13 +605,13 @@ function MarksPanel({ id, marks, lines, clip, onChange, onSend, onError }) {
 
 
 function DeliveryEdit({ line, busy, onApply }) {
-  const [note, setNote] = useState(line.delivery?.note ?? '')
+  const [delivery, setDelivery] = useState({ note: line.delivery?.note ?? '', cues: line.delivery?.cues ?? [] })
   const [strength, setStrength] = useState(line.delivery?.strength ?? 'moderate')
-  const disabled = busy || (note.trim() === (line.delivery?.note ?? '') && strength === (line.delivery?.strength ?? 'moderate'))
+  const disabled = busy || (delivery.note.trim() === (line.delivery?.note ?? '') && JSON.stringify(delivery.cues) === JSON.stringify(line.delivery?.cues ?? []) && strength === (line.delivery?.strength ?? 'moderate'))
   return h('div', { className: 've-note' },
     h(Strength, { value: strength, disabled: !!busy, change: setStrength }),
-    h(NoteInput, { id: line.id, value: note, disabled: !!busy, change: setNote }),
+    h(DirectorInput, { id: line.id, text: line.text, delivery, disabled: !!busy, change: patch => setDelivery({ ...delivery, ...patch }) }),
     h('button', { type: 'button', style: S.primary, disabled: !!disabled,
-      onClick: () => onApply([{ op: 'delivery', select: { ids: [line.id] }, value: { note, strength } }], L('修改情绪注释', 'Edit delivery note')),
+      onClick: () => onApply([{ op: 'delivery', select: { ids: [line.id] }, value: { ...delivery, strength } }], L('修改情绪注释', 'Edit delivery note')),
     }, L('应用到这句', 'Apply to line')))
 }

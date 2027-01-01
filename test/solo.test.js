@@ -21,10 +21,10 @@ const request = solo => new Request('http://localhost/', { method: 'POST', heade
 const manifest = async work => JSON.parse(await readFile(join(work.dir, 'manifest.json'), 'utf8'))
 const sampleRate = 16000
 
-test('安装前仅 VoxCPM2 和 MiMo 标明支持克隆声音的逐句演绎控制', async () => {
+test('安装前 VoxCPM2、MiMo 和 Drama 3 标明支持克隆声音的逐句演绎控制', async () => {
   const { env } = await makeEnv({ credentials: false })
   const models = providerSummaries(env).filter(p => p.capabilities.cloneDelivery)
-  assert.deepEqual(models.map(p => p.id).sort(), ['mimo', 'voxcpm2'])
+  assert.deepEqual(models.map(p => p.id).sort(), ['fish', 'mimo', 'voxcpm2'])
   assert.ok(models.every(p => p.capabilities.clone))
 })
 
@@ -326,4 +326,144 @@ test('VoxCPM2 原生运行程序用 clon 和参考音频，只有最后一步编
   assert.equal(request.voice_ref, 'reference.wav')
   assert.equal(request.text, '(用克制的语气收尾。)我们明天再见。')
   assert.equal(input.text, '我们明天再见。')
+})
+
+test('导演只接受原文中无歧义的片段，能根据原指导和反馈修改单句', async () => {
+  const { fishScript, validCues, fishBytes, fishCost } = await import('../lib/director.js')
+  const { instructionFor } = await import('../lib/solo-controls.js')
+  const line = { id: 7, text: '好，好，我们明天再见。', startMs: 20, endMs: 2300 }
+  const cues = [{ kind: 'whisper', words: '明天' }, { kind: 'pause', words: '我们' },
+    { kind: 'soft', words: '好' }, { kind: 'fake', words: '再见' }, { kind: 'fast', words: '明天再见' }, { kind: 'stress', words: '编造' }]
+  const feedback = '明天两个字轻一点'
+  const previous = { note: '故作轻松', strength: 'natural' }
+  const llm = { complete: ({ user, system }) => {
+    assert.match(system, /feedback/)
+    assert.equal(JSON.parse(user).feedback, feedback)
+    assert.deepEqual(JSON.parse(user).previous, previous)
+    return JSON.stringify({ items: [{ id: 7, note: '委屈', cues, text: '改稿' }] })
+  } }
+  const { directions: [advice] } = await analyzeSolo({ lines: [line], notes: true, preset: 'chat', previous, feedback }, { llm })
+  assert.deepEqual(advice.cues, [{ kind: 'pause', start: 4, words: '我们' }, { kind: 'whisper', start: 6, words: '明天' }])
+  const delivery = { ...advice, strength: 'moderate' }
+  const instructions = id => instructionFor(id + ':clone-x', delivery, line.text)
+  assert.equal(fishScript(line.text, instructions('fish')), '[委屈]好，好，[pause]我们<whisper>明天</whisper>再见。')
+  assert.equal(instructions('mimo'), '委屈，「我们」前停顿，「明天」耳语')
+  assert.equal(instructions('voxcpm2'), instructions('mimo'))
+  assert.equal(instructions('ming'), '')
+  assert.equal(fishScript('你好[sigh]', { note: '[恶意] <tag>' }), '[恶意 tag]你好［sigh］')
+  assert.equal(fishCost(fishBytes('中'.repeat(1000))), 0.15)
+  for (const bad of [null, [null], [{ kind: 'unknown', words: '好', start: 0 }],
+    [{ kind: 'soft', words: '明天', start: 4 }], [{ kind: 'pause', words: '好', start: -1 }],
+    [...advice.cues, { kind: 'slow', start: 7, words: '天再见' }]]) assert.equal(validCues(bad, line.text), false)
+})
+
+test('Fish Audio 验证密钥不试读，启用后按量计费，不默认分享。验证失败保留旧密钥', async () => {
+  const { env, deps } = await setup()
+  const { isOpen, isOn, isPaid, getProvider } = await import('../lib/engine/registry.js')
+  const secret = 'local-test-key-5555'
+  const calls = []
+  deps.fetchImpl = async (url, init) => {
+    calls.push(url)
+    assert.equal(url, 'https://api.fish.audio/apikey/self')
+    assert.equal(init.method, 'GET')
+    assert.equal(init.redirect, 'error')
+    return Response.json({ effective_scopes: init.headers.authorization === 'Bearer ' + secret ? ['tts:write'] : ['stt:write'] })
+  }
+  const { actions } = createHandlers(deps)
+  const save = apiKey => actions.saveCredentials({ provider: 'fish', apiKey, enable: true })
+  assert.equal(isOn('fish', env), false)
+  const saved = await save(secret)
+  assert.equal(saved.doctor.ok, true)
+  assert.equal(JSON.stringify(saved).includes(secret), false)
+  assert.match(saved.status.setups.fish.summary, /5555/)
+  assert.ok(saved.status.setups.fish.links.some(l => l.url.includes('api-keys')))
+  assert.equal(isOn('fish', env), true)
+  assert.equal(isPaid('fish'), true)
+  assert.equal(isOpen('fish', env), false)
+  await assert.rejects(save('no-scope-1234'), /tts:write/)
+  assert.match(getProvider('fish').setup.state(env).summary, /5555/)
+  assert.equal(calls.length, 2)
+  await actions.clearCredentials({ provider: 'fish' })
+  assert.equal(isOn('fish', env), false)
+  assert.equal(getProvider('fish').status(env).ready, false)
+})
+
+test('Drama 3 付费确认后才上传原始 WAV 和准确原话，导演标记仅在合成时出现，试听与工程复用缓存', async () => {
+  const { env, deps, lines, profile, body } = await setup()
+  const { saveCreds } = await import('../lib/credstore.js')
+  const { readRef } = await import('../lib/clone.js')
+  const { exportPlan } = await import('../lib/studio.js')
+  const voice = 'fish:clone-' + profile.id
+  await saveCreds('fish', { apiKey: 'test-key' }, env)
+  await updateSettings({ sources: { fish: true } }, env)
+  const sent = []
+  deps.fetchImpl = async (url, init) => {
+    assert.equal(url, 'https://api.fish.audio/v1/tts')
+    assert.equal(init.headers.authorization, 'Bearer test-key')
+    assert.equal(init.headers.model, 'drama-3')
+    assert.equal(init.headers['content-type'], 'application/msgpack')
+    const packet = init.body
+    assert.equal(packet[0], 0x83)
+    assert.ok(packet.includes(Buffer.from('references')))
+    assert.ok(packet.includes(Buffer.from(profile.text)))
+    assert.ok(packet.includes(await readRef(profile.id, env)))
+    sent.push(packet)
+    return new Response(wavFromPcm(tone(1), sampleRate))
+  }
+  const { actions, audio } = createHandlers(deps)
+  const direction = noteDirection(1, '惊喜')
+  direction.delivery.cues = [{ kind: 'pause', words: '做到', start: 2 }, { kind: 'emphasis', words: '做到', start: 2 }]
+  const preview = confirmed => audio(request({ voice, line: lines[0], direction, compare: true, confirmed }))
+  assert.equal((await (await preview(false)).json()).ok, false)
+  assert.equal(sent.length, 0)
+  assert.equal((await preview(true)).headers.get('content-type'), 'audio/wav')
+  assert.equal(sent.length, 2)
+  assert.ok(sent[0].includes(Buffer.from('我们做到了！')))
+  assert.ok(sent[1].includes(Buffer.from('[惊喜]我们[pause]<emphasis>做到</emphasis>了！')))
+  const create = () => actions.studioSoloCreate({ ...body, voice, directions: [direction, noteDirection(2, '轻声')] })
+  const { work } = await create()
+  const built = await buildProject({ name: work.name, audioFormat: 'wav' }, deps)
+  assert.equal(sent.length, 3)
+  assert.deepEqual((await manifest(work)).sentences[0].delivery, direction.delivery)
+  for (const file of [work.source, built.files.srt]) assert.doesNotMatch(await readFile(file, 'utf8'), /惊喜|pause|emphasis/)
+  const value = { ...direction.delivery, cues: [{ kind: 'soft', words: '做到', start: 2 }] }
+  const change = value => applyNow(work.id, { ops: [{ op: 'delivery', select: { ids: ['s1'] }, value }] }, { ...deps, confirmEdits: true })
+  await change(value)
+  assert.equal(sent.length, 3)
+  assert.ok((await exportPlan(work.id, { env })).paidChars > 0)
+  assert.deepEqual((await manifest(work)).sentences[0].delivery, value)
+  await assert.rejects(change({ ...value, cues: [{ kind: 'soft', words: '伪造', start: 2 }] }), /不匹配/)
+  direction.delivery.cues = [{ kind: 'unknown', words: '做到', start: 2 }]
+  await assert.rejects(create(), /注释/)
+})
+
+test('同词多次出现时精确标出选区，只有片段标记也可调强度', async () => {
+  const { instructionFor } = await import('../lib/solo-controls.js')
+  const { fishScript } = await import('../lib/director.js')
+  const text = '真的，真的。'
+  const delivery = { strength: 'moderate', note: '', cues: [{ start: 3, words: '真的', kind: 'slow' }] }
+  assert.equal(instructionFor('mimo:clone-a', delivery, text), '第2处「真的」放慢')
+  assert.equal(fishScript(text, instructionFor('fish:clone-a', delivery, text)), '真的，<slow>真的</slow>。')
+  assert.match(instructionFor('voxcpm2:clone-a', { ...delivery, strength: 'strong' }, text), /加强情绪/)
+  assert.equal(instructionFor('fish:clone-a', delivery, '真的，假的。'), '')
+})
+
+test('Drama 3 预设音色使用 JSON，不携带克隆参考。拒绝空音频、欠费和鉴权失败，不回显服务端内容', async () => {
+  const { env } = await setup()
+  const { saveCreds } = await import('../lib/credstore.js')
+  const { getProvider } = await import('../lib/engine/registry.js')
+  const provider = getProvider('fish')
+  await saveCreds('fish', { apiKey: 'test-key' }, env)
+  const voice = provider.voices().find(v => !v.clone).id
+  const speak = (status, data) => provider.synthesize({ text: '你好', voice }, {
+    env, fetchImpl: async (_, init) => {
+      assert.equal(init.headers['content-type'], 'application/json')
+      assert.deepEqual(JSON.parse(init.body), { text: '你好', format: 'wav', reference_id: voice })
+      return new Response(data, { status })
+    },
+  })
+  assert.equal((await speak(200, wavFromPcm(tone(1), sampleRate))).sampleRate, sampleRate)
+  for (const [status, kind] of [[401, 'credentials'], [403, 'credentials'], [402, 'quota'], [429, 'quota'], [500, 'engine'], [200, 'engine']]) {
+    await assert.rejects(speak(status, 'do-not-expose'), error => error.kind === kind && !error.message.includes('do-not-expose'))
+  }
 })
