@@ -1,13 +1,14 @@
 // 工作台只接管对话页签的内容区。DSH 的输入框、会话、候选条都由宿主保留。
 import { VoiceLibrary } from '../library.js'
-import { L, api, h, useEffect, useRef, useState } from '../core.js'
+import { L, React, api, h, useEffect, useRef, useState } from '../core.js'
 import { stopPlayer } from '../player.js'
 import { DesignPage } from '../settings/design.js'
 import { MyVoicesCard } from '../settings/clone.js'
 import { SourcesPage } from '../settings/index.js'
 import { OutletCard } from '../settings/outlet.js'
 import { HomePage } from './home.js'
-import { OPEN_EVENT, takePendingOpen } from './open.js'
+import { FrameContext, StudioFrame, ViewSwitch } from './stage-frame.js'
+import { OPEN_EVENT, openStudioTab, takePendingOpen } from './open.js'
 import { Recording } from './recording.js'
 import { SoloPage } from './solo.js'
 import { SoundStage } from './sound-stage.js'
@@ -53,7 +54,17 @@ function Settings({ go }) {
 
 // DSH 有时直接更换会话属性，用 key 隔离上一会话的输入、选区和未完成的请求。
 export function StudioView(props) {
-  return h(StudioSession, { ...props, key: String(props.sessionId ?? props.session?.sessionId ?? '') })
+  const sessionId = String(props.sessionId ?? props.session?.sessionId ?? '')
+  const setOwner = React.useContext(FrameContext)
+  React.useLayoutEffect(() => {
+    if (setOwner && sessionId) setOwner({ ...props, sessionId })
+  }, [setOwner, sessionId])
+  return setOwner && sessionId ? h('div', { 'data-ve-seat': '', hidden: true })
+    : h(StudioSession, { ...props, key: sessionId })
+}
+
+export function ConversationFrame(props) {
+  return h(StudioFrame, { ...props, StudioSession })
 }
 
 // 在工作台根节点上切换，保留表单、录音和正在播放的舞台。部分宿主只允许铺满窗口。
@@ -110,7 +121,8 @@ function StudioSession(props) {
   const [state, setState] = useState(session.read)
   const [restoring, setRestoring] = useState(() => sessionId && ['book', 'project'].includes(state.open?.kind))
   const root = useRef(null)
-  const [fullscreen, toggleFullscreen] = useStudioFullscreen(root)
+  const { panel } = props
+  const [fullscreen, toggleFullscreen] = useStudioFullscreen(panel?.root || root)
   const { nav, mode, open, version } = state
   useEffect(() => session.observe(setState), [session])
 
@@ -129,6 +141,8 @@ function StudioSession(props) {
     setRestoring(false)
     session.update({ ...patch, nav: to, open: work, version: old.version + 1 })
     if (root.current) root.current.scrollTop = 0
+    if (panel && to === 'stage') panel.setMode('split')
+    if (panel && to !== 'stage' && old.nav === 'stage') openStudioTab(panel.root.current)
   }
   const onOpen = (work) => go('detail', work)
   useEffect(() => {
@@ -176,7 +190,7 @@ function StudioSession(props) {
         : h(WorkPage, { ...detail, initialSelected: open.selected, initialChapter: open.chapter })
     }
     if (nav === 'works') return h(WorksList, { version, onOpen, go, session })
-    if (nav === 'stage') return h(SoundStage, { session, sessionId })
+    if (nav === 'stage') return h(SoundStage, { session, sessionId, panel })
     if (nav === 'settings') return h(Settings, { go })
     if (nav === 'solo') return h(SoloPage, common)
     if (nav === 'translate') return h('div', null,
@@ -226,6 +240,7 @@ function StudioSession(props) {
           tab('stage', [icon('stage', 19), L('声音舞台', 'Sound Stage')]),
           tab('works', L('作品', 'Works'))),
         h('div', { className: 've-row ve-tight ve-edge ve-actions' },
+          panel && nav === 'stage' ? h(ViewSwitch, panel) : null,
           tab('settings', [icon('gear'), L('设置', 'Settings')]),
           button(toggleFullscreen, [icon(fullscreen ? 'shrink' : 'expand'), h('span', null, screenLabel)], 've-lite ve-fullscreen', {
             title: fullscreen ? L('退出工作台全屏 (Esc)', 'Exit full screen (Esc)') : L('声音工作台全屏', 'Full screen Voice Studio'),

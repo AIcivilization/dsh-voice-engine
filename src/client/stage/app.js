@@ -54,7 +54,7 @@ import {
 import { createStage } from './stage'
 import { setupLayout } from './layout.js'
 import { setupDirector } from './director.js'
-import { pathStops, stagePlan, stageSamples } from '../../../lib/stage-plan.js'
+import { gainRanges, pathStops, stageCursor, stagePlan, stageSamples, stageTransport } from '../../../lib/stage-plan.js'
 import { clamp, mix, renderWav, pcmWav, position, pathControls, duration, lengthOf, rooms } from './mix'
 import { parts, flight, lineAt, previewSpan, title, clapAudio, mosquitoAudio } from './mosquito.js'
 const icons = {
@@ -146,7 +146,7 @@ const samples = {}
 let serial = 0
 let project = { name: title, tracks: [], room: 'room' }
 let practicing = false
-let preview = null
+let preview = null, previewTimer
 let active = null,
   solo = null,
   spatial = true,
@@ -158,6 +158,8 @@ let clock = 0,
   anchor,
   frame,
   context
+// 指定只听某一轨时，独听仅在本次预览有效，不更改工程或导出选项。
+const listening = () => preview?.solo !== undefined ? preview.solo : solo
 const current = () => project.tracks.find((a) => a.id === active)
 const total = () => lengthOf(project)
 const timeNow = () => (playing ? clamp(anchor + context.currentTime - beginTime, anchor, total()) : clock)
@@ -233,9 +235,9 @@ function snapshot() {
     loop,
   }
 }
-function remember() {
+function remember(source = 'manual') {
   changed()
-  history.push(snapshot())
+  history.push({ ...snapshot(), source })
   if (history.length > 40) history.shift()
   future.length = 0
   historyButtons()
@@ -247,7 +249,7 @@ function historyButtons() {
 function restore(from, to) {
   if (!from.length) return
   changed()
-  to.push(snapshot())
+  to.push({ ...snapshot(), source: from.at(-1).source })
   pause()
   ;({ project, active, solo, clock, spatial, loop } = from.pop())
   refresh()
@@ -288,7 +290,7 @@ function drawClock() {
 }
 function updateSkit() {
   if ($('skit').hidden) return
-  const line = lineAt(project.tracks, clock, solo)
+  const line = lineAt(project.tracks, clock, listening())
   const captions = $('captions')
   $('practice').hidden = playing
   captions.hidden = !playing || !line
@@ -363,19 +365,34 @@ function refresh() {
 function reschedule() {
   if (!playing) return
   live?.stop()
+  clearTimeout(previewTimer)
   if (!total()) return pause()
   const isolated = project.tracks.find((a) => a.id === solo)
-  if (isolated && (clock < isolated.start || clock >= isolated.start + duration(isolated))) clock = isolated.start
+  if (!preview && isolated && (clock < isolated.start || clock >= isolated.start + duration(isolated))) clock = isolated.start
   if (clock >= total()) clock = 0
   anchor = clock
   beginTime = context.currentTime + 0.023
-  live = mix(context, project, clock, spatial, solo, beginTime)
+  live = mix(context, project, clock, spatial, listening(), beginTime, preview?.end)
+  if (preview) finishPreview()
+}
+function finishPreview() {
+  if (!playing || !preview) return
+  const remaining = beginTime + preview.end - anchor - context.currentTime
+  if (remaining > 0) {
+    previewTimer = setTimeout(finishPreview, Math.max(8, remaining * 1000))
+    return
+  }
+  const { focus } = preview
+  pause()
+  seek(focus)
 }
 function pause() {
+  if (playing) changed()
   clock = timeNow()
   preview = null
   playing = false
   cancelAnimationFrame(frame)
+  clearTimeout(previewTimer)
   live?.stop()
   live = null
   $('play').replaceChildren(icon('play'))
@@ -384,14 +401,8 @@ function pause() {
 }
 function tick() {
   clock = timeNow()
-  if (preview && clock >= preview.end) {
-    const { focus } = preview
-    pause()
-    seek(focus)
-    return
-  }
   const isolated = project.tracks.find((a) => a.id === solo)
-  if (clock >= (isolated ? isolated.start + duration(isolated) : total())) {
+  if (!preview && clock >= (isolated ? isolated.start + duration(isolated) : total())) {
     if (!loop) return pause()
     clock = isolated?.start ?? 0
     reschedule()
@@ -409,6 +420,7 @@ async function toggle() {
     await context.resume()
     if (!project.tracks.length) return
     playing = true
+    host?.changed()
     reschedule()
     $('play').replaceChildren(icon('pause'))
     $('play').ariaLabel = '暂停'
@@ -422,6 +434,7 @@ async function toggle() {
   }
 }
 function seek(seconds) {
+  changed()
   preview = null
   clock = clamp(seconds, 0, total())
   if (playing) reschedule()
@@ -435,6 +448,7 @@ $('loop').onclick = () => {
 }
 for (const b of document.querySelectorAll('[data-mode]'))
   b.onclick = () => {
+    changed()
     spatial = !!+b.dataset.mode
     live?.mode(spatial)
     redrawMode()
@@ -558,6 +572,13 @@ function bar(id, value, center) {
 function readPosition() {
   const a = current()
   if (!a) return
+  const range = activeRange(a)
+  $('rangeRead').hidden = !range
+  if (range) {
+    const label = $('rangeRead').lastElementChild
+    const text = rangeText(a, range)
+    if (label.textContent !== text) label.textContent = text
+  }
   const p = position(a, clock)
   const distance = Math.hypot(...p)
   const compass = ['前方', '右前方', '右侧', '右后方', '后方', '左后方', '左侧', '左前方']
@@ -578,9 +599,20 @@ function readPosition() {
   }
   for (const b of document.querySelectorAll('[data-end]')) b.classList.toggle('active', +b.dataset.end === endpoint())
 }
+const activeRange = a => a.ranges?.find(r => clock >= a.start + r.start && clock < a.start + r.end)
+function rangeText(a, range) {
+  const seconds = time => +time.toFixed(2)
+  return seconds(a.start + range.start) + '–' + seconds(a.start + range.end) + ' s · 局部 ' +
+    (range.db > 0 ? '+' : '') + range.db + ' dB'
+}
+$('rangeRead').onclick = () => {
+  const a = current()
+  const range = activeRange(a)
+  if (range) controlStage({ type: 'preview', solo: null, start: a.start + range.start, end: a.start + range.end })
+}
 function showVolume(a) {
   bar('gain', a.db, -36)
-  $('gainRead').textContent = (a.db > 0 ? '+' : '') + a.db + ' dB'
+  $('gainRead').textContent = (a.ranges?.length ? '整轨 ' : '') + (a.db > 0 ? '+' : '') + a.db + ' dB'
 }
 function updateInspector() {
   const a = current()
@@ -617,7 +649,7 @@ sliderEvents(
   remember,
   (db) => {
     current().db = db
-    live?.levels(solo)
+    live?.levels(listening())
     showVolume(current())
   },
   changed,
@@ -705,6 +737,7 @@ function updateTracks() {
   }
 }
 function audition(a) {
+  changed()
   solo = solo === a.id ? null : a.id
   if (solo && a.mute) {
     remember()
@@ -735,7 +768,7 @@ function buildTracks() {
       remember()
       if (solo === a.id) solo = null
       a.mute = !a.mute
-      live?.levels(solo)
+      live?.levels(listening())
       updateInspector()
       updateTracks()
       stage.draw()
@@ -745,6 +778,12 @@ function buildTracks() {
     lane.onpointerdown = beginScrub
     const clip = el('div', lane, 'clip')
     clip.title = '拖动调整起始时间'
+    for (const range of a.ranges || []) {
+      const region = el('div', clip, 'gain-region')
+      region.style.left = 100 * range.start / duration(a) + '%'
+      region.style.width = 100 * (range.end - range.start) / duration(a) + '%'
+      region.title = rangeText(a, range)
+    }
     clip.onpointerdown = (e) => beginSlide(e, a)
     const canvas = el('canvas', clip, '')
     canvas.width = 0
@@ -932,6 +971,7 @@ async function importFiles(list, id = null) {
       remember()
       a.audio = sounds[0]
       delete a.part
+      delete a.ranges
       a.start = Math.min(a.start, 600 - duration(a))
       a.icon = 'audio-lines'
       if (solo) solo = id
@@ -1024,6 +1064,7 @@ async function readProject(data, draft = false) {
       to: a.to ? bounded(a.to) : null,
       via: a.to && a.via ? bounded(a.via) : null,
       ...(a.stops != null ? { stops: pathStops(a.stops) } : {}),
+      ...(a.ranges?.length ? { ranges: gainRanges(a.ranges, audio.buffer.duration) } : {}),
       ...(typeof a.part === 'string' && Object.hasOwn(parts, a.part) ? { part: a.part } : {}),
       start: clamp(a.start, 0, 600 - audio.buffer.duration),
       db: clamp(a.db, -36, 12),
@@ -1125,46 +1166,86 @@ function changed() {
   host.changed()
 }
 function readStage() {
-  return {
-    revision,
-    view: {
-      name: project.name, selected: active ?? null, room: project.room,
-      tracks: project.tracks.map((a) => ({
-        id: a.id, name: a.name, from: a.from, to: a.to, via: a.via ?? null,
-        ...(a.stops ? { stops: a.stops } : {}),
-        db: a.db, start: a.start, mute: a.mute, duration: duration(a),
-      })),
-    },
+  const view = {
+    name: project.name, selected: active ?? null, room: project.room,
+    history: { undo: history.at(-1)?.source ?? null, redo: future.at(-1)?.source ?? null },
+    tracks: project.tracks.map((a) => ({
+      id: a.id, name: a.name, from: a.from, to: a.to, via: a.via ?? null,
+      ...(a.stops ? { stops: a.stops } : {}),
+      ...(a.ranges?.length ? { ranges: a.ranges } : {}),
+      db: a.db, start: a.start, mute: a.mute, duration: duration(a),
+    })),
   }
+  const time = timeNow()
+  view.cursor = stageCursor({ time, playing, spatial, solo: listening(), position: current() && position(current(), time) }, view)
+  return { revision, view }
 }
 function applyPlan(message) {
   if (!ready || message.revision !== revision) throw new Error('舞台已变化，已保留手动编辑，请重新编排')
-  const { ops, room } = stagePlan(readStage().view, message.scope, message.plan)
-  const selected = active
-  remember()
-  for (const { id, sample, name, ...patch } of ops) {
-    if (sample) addSource(name, samples[sample], patch.from)
-    const track = sample ? current() : project.tracks.find((t) => t.id === id)
-    Object.assign(track, patch)
+  const view = readStage().view
+  const transport = message.transport && stageTransport(view, message.transport, !!message.plan)
+  if (message.plan) {
+    const { ops, room } = stagePlan(view, message.scope, message.plan)
+    const selected = active
+    const practice = practicing
+    const handle = view.cursor.handle
+    remember('ai')
+    for (const { id, sample, name, ...patch } of ops) {
+      if (sample) addSource(name, samples[sample], patch.from)
+      const track = sample ? current() : project.tracks.find((t) => t.id === id)
+      Object.assign(track, patch)
+    }
+    if (room) project.room = room
+    if (selected) active = selected
+    spatial = true
+    // 改了当前点的时间也跟着这个点，方便连续说“再近一点”。
+    const stop = current()?.stops?.[handle - 1]
+    if (!playing && stop) clock = current().start + stop.at * duration(current())
+    refresh()
+    if (practice && current()?.stops) {
+      practicing = true
+      updateSkit()
+    }
+    const summary = message.scope === 'selected' ? current().name
+      : [ops.length && ops.length + ' 条音轨', room && '场景混响'].filter(Boolean).join('和')
+    notice('AI 已调整' + summary + '，可试听、拖动微调或撤销')
   }
-  if (room) project.room = room
-  if (selected) active = selected
-  if (message.scope === 'all') solo = null
-  spatial = true
-  if (!playing) clock = message.scope === 'selected' ? current().start : 0
-  refresh()
-  const summary = message.scope === 'selected' ? current().name
-    : [ops.length && ops.length + ' 条音轨', room && '场景混响'].filter(Boolean).join('和')
-  notice('AI 已调整' + summary + '，可试听、拖动微调或撤销')
+  if (transport) controlStage(transport)
+}
+function controlStage({ type, start, end, solo: only }) {
+  if (type === 'undo') return restore(history, future)
+  if (type === 'redo') return restore(future, history)
+  pause()
+  changed()
+  if (type === 'pause') return
+  if (type === 'preview') {
+    const focus = clock
+    const id = only === undefined ? solo : only
+    const track = project.tracks.find(t => t.id === id)
+    const center = track ? clamp(clock, track.start, track.start + duration(track)) : clock
+    const span = start === undefined ? previewSpan(track ? [track] : project.tracks, center, total()) : { start, end }
+    if (track) {
+      span.start = Math.max(track.start, span.start)
+      span.end = Math.min(track.start + duration(track), span.end)
+    }
+    span.end = Math.min(total(), span.end)
+    if (span.start >= span.end) return notice('试听范围超出当前舞台')
+    seek(span.start)
+    preview = { ...span, focus, solo: id }
+    if (only) notice('正在独听' + track.name + '，结束后恢复原来的试听设置')
+  } else if (start !== undefined) seek(start)
+  if (type !== 'seek') toggle()
 }
 function receivePlan(message) {
   if (!ready || $('dialog').open || $('director').open || edit || heldDuration ||
     document.querySelector(':active:is(.node, input, .clip), #name:focus, #start:focus')) return
   try {
     applyPlan(message)
+    return true
   } catch (error) {
     notice(error.message)
-    changed()
+    if (message.revision === revision) changed()
+    return false
   }
 }
 async function init(draft, bridge) {
@@ -1185,7 +1266,7 @@ async function init(draft, bridge) {
     monoAsset('拍手声.wav', clapAudio(rate), rate),
   ])
   stage = createStage($('scene'), {
-    state: () => ({ tracks: project.tracks, active, playing, time: clock, endpoint: endpoint(), solo }),
+    state: () => ({ tracks: project.tracks, active, playing, time: clock, endpoint: endpoint(), solo: listening() }),
     select,
     icon,
     pickEndpoint,
@@ -1207,7 +1288,14 @@ async function init(draft, bridge) {
   if (bridge) {
     host = bridge
     if (!revision) changed()
-    disposeDirector = setupDirector({ arrange: host.arrange, read: readStage, apply: applyPlan })
+    if (host.chat) {
+      $('arrange').hidden = false
+      $('arrange').title = '在 DSH 对话中编排声音舞台'
+      $('arrange').onclick = async () => {
+        if (document.fullscreenElement) await document.exitFullscreen()
+        host?.chat()
+      }
+    } else disposeDirector = setupDirector({ arrange: host.arrange, read: readStage, apply: applyPlan })
   }
 }
 
@@ -1249,5 +1337,6 @@ if (window === window.top) {
     $('notice').hidden = false
   })
 } else {
-  window.voiceStage = { start: init, close: closeStage, read: readStage, receive: receivePlan }
+  window.voiceStage = { start: init, close: closeStage, read: readStage, receive: receivePlan,
+    preview: () => controlStage({ type: playing ? 'pause' : 'preview' }) }
 }

@@ -148,4 +148,39 @@ export const studioCss = `
   [data-studio] .ve-modes button {font-size:13px}
 }
 @media(pointer:coarse){[data-studio] .ve-btn {min-height:44px}}
+[data-ve-frame]:not([data-ve-frame=""]) {
+  display:flex;flex:1;flex-direction:column;min-width:0;min-height:0;overflow:hidden;
+  --ve-chat-bg:var(--dsw-alias-bg-layer-0,var(--background,light-dark(#fff,#17191c)))
+}
+[data-ve-frame] > [data-studio] {padding:2px 8px 8px;flex:1;min-height:0;min-width:0}
+[data-ve-frame] > [data-ve-native] {display:flex;flex-direction:column;min-width:0;min-height:0}
+[data-ve-frame]:is([data-ve-frame=work],[data-ve-frame=stage]) > [data-ve-native] {flex:none;max-height:45%}
+[data-ve-frame]:is([data-ve-frame=work],[data-ve-frame=stage]):has(> [data-studio-fullscreen]) > [data-ve-native] {display:none}
+[data-ve-frame]:fullscreen,[data-ve-frame]:has(> [data-studio-fullscreen=window]) {background:var(--ve-chat-bg)}
+[data-ve-frame]:has(> [data-studio-fullscreen=window]) {position:fixed;inset:0;z-index:2147483646}
+[data-ve-frame] > [data-studio-fullscreen=window] {position:relative;inset:auto;width:auto;height:auto}
+[data-ve-frame=split]:not([data-ve-stacked]) {flex-direction:row}
+[data-ve-frame=split] > [data-studio] {flex:0 0 min(var(--ve-ratio,66%),calc(100% - 324px))}
+[data-ve-frame=split][data-ve-stacked] > [data-studio] {flex-basis:min(var(--ve-ratio,58%),calc(100% - 218px))}
+[data-ve-frame=split] > [data-ve-native],[data-ve-frame=chat] > [data-ve-native] {flex:1}
+[data-ve-frame=chat] > [data-studio] {height:auto;flex:none;padding-bottom:0}
+[data-ve-frame=chat] .ve-stage .ve-main {display:none}
+[data-ve-frame] .ve-divider {display:none}
+[data-ve-frame=split] .ve-divider {display:grid;place-items:center;flex:0 0 9px;cursor:col-resize;touch-action:none;user-select:none}
+[data-ve-frame=split][data-ve-stacked] .ve-divider {cursor:row-resize}
+[data-ve-frame=split] .ve-divider::before {content:"";height:42px;width:4px;border-radius:4px;background:currentColor;opacity:.18}
+[data-ve-frame=split][data-ve-stacked] .ve-divider::before {height:4px;width:42px}
+[data-ve-frame=split] .ve-divider:is(:hover,:active,:focus-visible)::before {opacity:.7}
+[data-ve-frame] .ve-stage .ve-head {padding:5px 0;gap:6px;justify-content:space-between}
+[data-ve-frame] .ve-stage .ve-head .ve-brand {display:none}
+[data-ve-frame] .ve-stage .ve-head nav button {padding-inline:9px}
+[data-ve-frame] .ve-stage .ve-head .ve-switch {display:flex;gap:2px;background:var(--ve-soft);border-radius:9px;padding:3px}
+[data-ve-frame] .ve-switch .ve-btn {font-size:12px;min-height:26px;padding:3px 8px;border-radius:7px;white-space:nowrap}
+[data-ve-frame] .ve-switch .ve-btn[aria-pressed=true] {background:var(--ve-chat-bg);color:var(--ve-accent);font-weight:650;box-shadow:0 1px 3px #0002}
+[data-ve-frame] .ve-stage .ve-main {padding-top:5px}
+[data-ve-frame=split][data-ve-stacked] .ve-stage iframe {min-height:255px}
+@container voice-studio (max-width:640px) {
+  [data-ve-frame] .ve-stage .ve-head .ve-actions {flex:1;justify-content:space-between}
+  [data-ve-frame] .ve-stage .ve-head .ve-fullscreen span {display:none}
+}
 `

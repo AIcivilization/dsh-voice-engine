@@ -346,12 +346,12 @@ test('界面代码能加载，注册插槽（音色候选条、工作台状态�
   const window = { __ModuleLoader__: { load: (def) => { module = def } } }
   vm.runInNewContext(source, { window, console, URL, Audio: class {}, document: { documentElement: { lang: 'zh' } }, setTimeout, clearTimeout, setInterval, clearInterval, fetch, AbortSignal, navigator: {} })
   assert.equal(module.id, 'dsh-voice-engine')
-  const React = { useCallback: () => {}, useEffect: () => {}, useRef: () => ({}), useState: () => [] , createElement: () => ({}) }
+  const React = { createContext: () => ({}), useCallback: () => {}, useEffect: () => {}, useRef: () => ({}), useState: () => [] , createElement: () => ({}) }
   const client = module.factory(() => React)
   assert.deepEqual([...client.inject], ['slots'])
   const slots = []
   client.apply({ slots: { inject: (name, fn) => { fn(); slots.push(name) }, register: () => () => {} } })
-  assert.deepEqual(slots.sort(), ['conversation.composer.dock', 'conversation.hero.options', 'conversation.input.dock', 'conversation.view', 'settings.section', 'sidebar.footer.action'])
+  assert.deepEqual(slots.sort(), ['conversation.composer.dock', 'conversation.hero.frame', 'conversation.hero.options', 'conversation.input.dock', 'conversation.view', 'settings.section', 'sidebar.footer.action'])
   assert.doesNotThrow(() => client.apply({ slots: { inject: () => { throw new Error('boom') } } }))
 })
 

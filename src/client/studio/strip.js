@@ -1,6 +1,8 @@
 // 输入框正上方的一条：AI 在声音工作台里干什么、交了什么。切到哪个页签都看得到。
 // 进度来自 AI 调 voice_studio 时服务端记下的（lib/activity.js），不读聊天记录。
-import { L, T, api, h, useEffect, useState } from '../core.js'
+import { StageFocus } from './stage-frame.js'
+import { composerFor, draftOf } from '../chat.js'
+import { L, React, T, api, h, useEffect, useState } from '../core.js'
 import { noteSession, openChatTab, openStudioTab, openWorkInStudio } from './open.js'
 
 const FAST_MS = 1200 // AI 正在干活时
@@ -8,6 +10,31 @@ const SLOW_MS = 3000
 
 const dot = (color, pulse) => h('span', { style: { width: 7, height: 7, borderRadius: 4, background: color, flexShrink: 0, ...(pulse ? { animation: 'dshVoicePulse 1.1s ease-in-out infinite' } : {}) } })
 const link = (label, onClick, attrs = {}) => h('button', { type: 'button', onClick, ...attrs, style: { border: 'none', background: 'transparent', color: T.accent, fontSize: 12, padding: '0 2px', cursor: 'pointer', flexShrink: 0 } }, label)
+
+function StageStrip({ focus }) {
+  const { selected, cursor, preview, sessionId } = focus
+  const index = cursor.handle
+  const cue = typeof index === 'number' ? L('途经点 ' + index, 'Point ' + index)
+    : index === 'from' ? L('起点', 'Start') : index === 'to' ? L('终点', 'End') : ''
+  const single = typeof index === 'number'
+    ? L(`只把第 ${index} 个途经点往后移半米，其他点和时间不变，试听这一段。`, `Move waypoint ${index} back half a meter, keep all other points and times, then preview.`)
+    : selected?.stops?.length >= 2
+      ? L('让选中声音的第 2 个途经点移到我正后方两米，其他点不变。', 'Move waypoint 2 of the selected sound two meters behind me. Keep the rest.')
+      : L('选中的声音降低 2 dB，其他不变。', 'Lower the selected sound by 2 dB. Keep the rest.')
+  const all = L('全场左右镜像，保留各轨高度、时间和音量。', 'Mirror the stage left to right, preserving height, timing and volume.')
+  const example = (title, prompt) => link(title, () => {
+    const input = composerFor(sessionId)
+    if (!input) return
+    if (!draftOf(input)) input.setDraft(prompt)
+    input.focus?.()
+  }, { title: prompt })
+  return h('div', { 'data-stage-strip': '', style: { display: 'flex', alignItems: 'center', gap: 9, margin: '5px 4px', fontSize: 12, color: T.secondary } },
+    h('strong', { style: { flex: 1, whiteSpace: 'nowrap', textOverflow: 'ellipsis', overflow: 'hidden', fontWeight: 550 } },
+      [selected?.name || L('声音舞台', 'Sound Stage'), cue, cursor.time.toFixed(2) + 's'].filter(Boolean).join(' · ')),
+    selected ? link(cursor.playing ? L('暂停', 'Pause') : L('试听此处', 'Preview'), preview, { 'data-preview': '' }) : null,
+    selected ? example(L('单轨示例', 'Track prompt'), single) : null,
+    example(L('全场示例', 'Scene prompt'), selected ? all : L('用内置素材安排雨夜重逢，脚步从身后走到左前方。', 'Use the built-in rain and footsteps. Walk from behind me to the front left.')))
+}
 
 export function StudioStrip(props) {
   const sessionId = String(props?.sessionId ?? props?.session?.sessionId ?? '')
@@ -39,6 +66,8 @@ export function StudioStrip(props) {
     }
   }, [sessionId])
 
+  const stage = React.useContext(StageFocus)
+  if (stage?.sessionId === sessionId) return h(StageStrip, { focus: stage })
   const { focus, activity } = state
   const act = activity && activity.state !== 'idle' && activity.id !== hidden ? activity : null
   if (!act && !focus) return null

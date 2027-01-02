@@ -10,19 +10,25 @@ const LABELS = ['声音工作台', 'Voice Studio']
 const CHAT_LABELS = ['对话', 'Chat', 'Conversation']
 
 /** 找到对话标题下面那排页签里的某一个点一下；找不到返回 false */
-function clickTab(labels) {
+function clickTab(labels, anchor) {
   try {
-    const tab = [...document.querySelectorAll('[role="tab"]')].find((el) => labels.includes(el.textContent?.trim()))
-    if (!tab) return false
-    tab.click()
-    return true
+    let scope = anchor?.parentElement || document
+    while (scope) {
+      const tab = [...scope.querySelectorAll('[role="tab"]')].find(el => labels.includes(el.textContent?.trim()))
+      if (tab) {
+        tab.click()
+        return true
+      }
+      scope = scope.parentElement
+    }
+    return false
   } catch {
     return false
   }
 }
 
-export const openStudioTab = () => clickTab(LABELS)
-export const openChatTab = () => clickTab(CHAT_LABELS)
+export const openStudioTab = anchor => clickTab(LABELS, anchor)
+export const openChatTab = anchor => clickTab(CHAT_LABELS, anchor)
 
 /** 状态条上点「去看」：切到工作台，打开那件作品 */
 // 工作台可能还没挂上（刚切页签），所以先存着，工作台挂上时取走；已经挂着的收事件

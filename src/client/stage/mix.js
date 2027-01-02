@@ -149,12 +149,20 @@ function automate(strip, actor, clock, contextTime, smooth) {
 }
 
 // The live transport and OfflineAudioContext both use this signal path.
-export function mix(ctx, scene, offset, spatial, solo, startTime) {
+export function mix(ctx, scene, offset, spatial, solo, startTime, end) {
   const output = ctx.createWaveShaper()
   output.curve = softLimit
   output.channelCount = 2
   output.channelCountMode = 'explicit'
-  output.connect(ctx.destination)
+  // 收起舞台后浏览器可能暂停绘制，试听终点由音频时钟控制。
+  let gate
+  if (end != null) {
+    const stop = startTime + end - offset
+    gate = gain(ctx, ctx.destination, 1)
+    gate.gain.setValueAtTime(1, Math.max(startTime, stop - 0.006))
+    gate.gain.linearRampToValueAtTime(0, stop)
+    output.connect(gate)
+  } else output.connect(ctx.destination)
   const center = gain(ctx, output, spatial ? 0 : 0.69)
   const space = gain(ctx, output, spatial ? 1 : 0)
   const room = rooms[scene.room]
@@ -178,7 +186,11 @@ export function mix(ctx, scene, offset, spatial, solo, startTime) {
     const pan = new PannerNode(ctx, { panningModel: 'HRTF', rolloffFactor: 0 })
     const direct = gain(ctx, pan, 1)
     const send = ctx.createGain()
-    source.connect(volume)
+    if (a.ranges?.length) {
+      const local = ctx.createGain()
+      automateRanges(local.gain, a.ranges, offset - a.start, startTime)
+      source.connect(local).connect(volume)
+    } else source.connect(volume)
     volume.connect(center)
     volume.connect(filter)
     filter.connect(direct)
@@ -214,6 +226,7 @@ export function mix(ctx, scene, offset, spatial, solo, startTime) {
       }
       reverb?.disconnect()
       output.disconnect()
+      gate?.disconnect()
     },
   }
 }
@@ -251,4 +264,23 @@ export function pcmWav(channels, rate) {
     for (let i = 0; i < length; i++) view.setInt16(44 + stride * i + ch * 2, Math.round(clamp(samples[i], -1, 1) * 32767), true)
   }
   return data
+}
+
+// 局部增益独立于手动推子。中途定位时从区间当前斜率继续，实时与离线渲染共用。
+export function automateRanges(param, ranges, offset, startTime) {
+  for (const { start, end, db, fade } of ranges) {
+    if (offset >= end) continue
+    const gain = 10 ** (db / 20)
+    const time = t => startTime + t - offset
+    const distance = Math.max(0, Math.min(offset - start, end - offset))
+    if (offset <= start) param.setValueAtTime(1, time(start))
+    else param.setValueAtTime(fade ? 1 + (gain - 1) * Math.min(1, distance / fade) : gain, startTime)
+    if (offset < start + fade || (!fade && offset <= start)) {
+      if (fade) param.linearRampToValueAtTime(gain, time(start + fade))
+      else param.setValueAtTime(gain, time(start))
+    }
+    if (offset < end - fade) param.setValueAtTime(gain, time(end - fade))
+    if (fade) param.linearRampToValueAtTime(1, time(end))
+    else param.setValueAtTime(1, time(end))
+  }
 }

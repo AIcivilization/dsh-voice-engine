@@ -3,7 +3,7 @@ import { clearComposerOf, sendToChat, setComposerOf, setOpenSidebar } from './ch
 import { L, h, setLocaleService } from './core.js'
 import { PickerDock } from './picker.js'
 import { SettingsSection } from './settings/index.js'
-import { STUDIO_ID, StudioView } from './studio/index.js'
+import { ConversationFrame, STUDIO_ID, StudioView } from './studio/index.js'
 import { StudioStrip } from './studio/strip.js'
 import { HeroStudioButton, StudioFooterButton, openStudioAt } from './studio/open.js'
 
@@ -63,6 +63,12 @@ function apply(ctx) {
       ctx.slots.register({ name: 'conversation.input.dock', id: 'dsh-voice-engine/studio-strip', order: 44 }, StudioStrip))
   } catch (error) {
     console.warn('[dsh-voice-engine] 工作台状态条注册失败', error)
+  }
+  try {
+    ctx.slots.inject('conversation.hero.frame', () =>
+      ctx.slots.register({ name: 'conversation.hero.frame', id: 'dsh-voice-engine/frame' }, ConversationFrame))
+  } catch (error) {
+    console.warn('[dsh-voice-engine] 宿主不支持舞台同屏，保留工作台页签', error)
   }
   // 声音工作台：对话上方那一排页签（对话 / 轨迹 / 画廊……）里的一个
   try {

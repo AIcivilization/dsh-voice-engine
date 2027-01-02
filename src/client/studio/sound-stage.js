@@ -14,12 +14,12 @@ function loadEditor() {
 }
 
 // 对话只接收当前会话的舞台摘要。编辑时立即更新，空闲时只用版本号查询新编排。
-function connect(app, session, sessionId) {
-  let timer, synced, last, stopped = false, syncing = false
+function connect(app, session, sessionId, panel) {
+  let timer, synced, last, applied, stopped = false, syncing = false
   function detach() {
     if (!sessionId) return
-    // 切到对话页签时也要送达最后一次选区；进入别的工作区才解除关联。
-    if (session.read().nav === 'stage') {
+    // 新宿主的折叠不卸载舞台。旧宿主切回对话时仍需保留最后一次选区。
+    if (!panel.current && session.read().nav === 'stage') {
       if (last?.revision && last.revision !== synced) api('stageSync', { sessionId, ...last }).catch(() => {})
     } else if (synced) api('stageSync', { sessionId, revision: synced, close: true }).catch(() => {})
   }
@@ -32,24 +32,37 @@ function connect(app, session, sessionId) {
     if (stopped || syncing) return
     syncing = true
     const { revision, view } = app.read()
+    const { cursor } = view
+    let delay = 850
+    if (revision !== synced || cursor.playing) {
+      panel.current?.setFocus({ sessionId, cursor, selected: view.tracks.find(t => t.id === view.selected), preview: app.preview })
+    }
     try {
-      const result = await api('stageSync', { sessionId, revision, view: revision === synced ? undefined : view }, 8000)
+      const result = await api('stageSync', {
+        sessionId, revision, applied, live: true,
+        ...(revision === synced ? { cursor } : { view }),
+      }, 8000)
+      applied = undefined
       synced = result.missing ? null : revision
+      if (result.missing) delay = 120
       if (stopped) return
-      if (result.pending) app.receive(result.pending)
+      if (result.pending && app.receive(result.pending)) applied = revision
     } catch {
       // 重连后重新登记，舞台内的编辑和试听不依赖轮询。
       synced = null
+      delay = 3000
     } finally {
       syncing = false
       if (stopped) detach()
-      else schedule(revision !== app.read().revision ? 80 : 2000)
+      else schedule(revision !== app.read().revision ? 80 : delay)
     }
   }
   return {
-    changed: () => schedule(),
+    changed: () => schedule(55),
+    chat: panel.current ? () => panel.current.chat() : undefined,
     arrange: body => api('stageArrange', body, 160000),
     stop() {
+      panel.current?.setFocus(null)
       last = app.read()
       stopped = true
       clearTimeout(timer)
@@ -58,7 +71,9 @@ function connect(app, session, sessionId) {
   }
 }
 
-export function SoundStage({ session, sessionId }) {
+export function SoundStage({ session, sessionId, panel }) {
+  const latest = useRef(panel)
+  latest.current = panel
   const [html, setHtml] = useState('')
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
@@ -84,7 +99,7 @@ export function SoundStage({ session, sessionId }) {
       setError(L('无法启动声音舞台，请检查浏览器是否支持 WebGL 2 和 Web Audio。', 'Sound Stage requires WebGL 2 and Web Audio.'))
       return
     }
-    const bridge = connect(app, session, sessionId)
+    const bridge = connect(app, session, sessionId, latest)
     stage.current = { app, bridge }
     app.start(drafts.get(session), bridge).then(() => {
       if (stage.current?.app === app) bridge.changed()

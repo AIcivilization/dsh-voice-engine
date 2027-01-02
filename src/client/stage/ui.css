@@ -979,6 +979,28 @@ footer {
   cursor: grab;
   overflow: hidden;
 }
+#rangeRead {
+  margin-top: 6px;
+  color: var(--mint);
+  background: #64ebce12;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  width: 100%;
+  padding: 4px 6px;
+}
+#rangeRead svg {
+  height: 13px;
+  width: 13px;
+}
+#rangeRead:hover {
+  background: #64ebce24;
+}
+.gain-region {
+  position: absolute;
+  inset-block: 0;
+  border-bottom: 3px solid var(--mint);
+  background: #64ebce20;
+}
 .clip:active {
   cursor: grabbing;
 }
