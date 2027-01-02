@@ -4,6 +4,9 @@ import rain from './samples/rain.wav'
 import lin from './samples/lin.wav'
 import zhe from './samples/zhe.wav'
 import yu from './samples/yu.wav'
+import xiaoya from './samples/xiaoya.mp3'
+import laowang from './samples/laowang.mp3'
+import three from './samples/three.mp3'
 import {
   createElement,
   createIcons,
@@ -44,12 +47,16 @@ import {
   GripVertical,
   PanelsTopLeft,
   Sparkles,
+  BugPlay,
+  Hand,
+  RotateCcw,
 } from 'lucide'
 import { createStage } from './stage'
 import { setupLayout } from './layout.js'
 import { setupDirector } from './director.js'
-import { stagePlan, stageSamples } from '../../../lib/stage-plan.js'
-import { clamp, mix, renderWav, position, duration, lengthOf, rooms } from './mix'
+import { pathStops, stagePlan, stageSamples } from '../../../lib/stage-plan.js'
+import { clamp, mix, renderWav, pcmWav, position, pathControls, duration, lengthOf, rooms } from './mix'
+import { parts, flight, lineAt, previewSpan, title, clapAudio, mosquitoAudio } from './mosquito.js'
 const icons = {
   Headphones,
   CloudRain,
@@ -88,6 +95,14 @@ const icons = {
   GripVertical,
   PanelsTopLeft,
   Sparkles,
+  BugPlay,
+  Hand,
+  RotateCcw,
+  Mosquito: [
+    ['path', { d: 'M4 20 15 9l6-6M13 10C12 -3 -1 5 13 10ZM14 11C27 12 19 25 14 11Z' }],
+    ['path', { d: 'M11 13 5 11 2 14M11 13l2 6-3 3M9 15l-5 1M9 15l-1 5' }],
+    ['circle', { cx: 16, cy: 8, r: 1.6 }],
+  ],
 }
 const $ = (id) => document.getElementById(id)
 const icon = (name) =>
@@ -129,7 +144,9 @@ const palette = ['#b7a0ff', '#ffb565', '#59e7cf', '#70b9ff', '#ff859b', '#e9d471
 const files = Object.fromEntries(Object.entries(stageSamples).map(([id, [name]]) => [id, name]))
 const samples = {}
 let serial = 0
-let project = { name: '雨夜重逢', tracks: [], room: 'porch' }
+let project = { name: title, tracks: [], room: 'room' }
+let practicing = false
+let preview = null
 let active = null,
   solo = null,
   spatial = true,
@@ -148,6 +165,10 @@ const endpoint = () => {
   const a = current()
   if (!a?.to || clock <= a.start + 0.005) return 0
   if (clock >= a.start + duration(a) - 0.005) return 1
+  if (a.stops) {
+    const index = a.stops.findIndex((s) => Math.abs(clock - a.start - duration(a) * s.at) < 0.005)
+    return index < 0 ? -1 : index + 2
+  }
   if (Math.abs(clock - a.start - duration(a) / 2) < 0.005) return 2
   return -1
 }
@@ -166,7 +187,17 @@ function loadDemo(type) {
   project = { name: '未命名舞台', tracks: [], room: 'dry' }
   active = solo = null
   clock = 0
-  if (type === 'rain') {
+  if (type === 'mosquito') {
+    project.name = title
+    project.room = 'room'
+    for (const [id, part] of Object.entries(parts)) {
+      addSource(part.name, samples[id], [...part.point], part.start, null, part.db)
+      current().part = id
+      current().icon = part.icon || 'mic'
+      if (id === 'mosquito') Object.assign(current(), flight())
+    }
+    active = project.tracks.find((a) => a.part === 'mosquito').id
+  } else if (type === 'rain') {
     project.name = '雨夜重逢'
     project.room = 'porch'
     addSource('小柔', samples.home, [-3.12, 0.15, -1.27], 5.18)
@@ -182,6 +213,7 @@ function loadDemo(type) {
     active = project.tracks[0].id
   }
   spatial = true
+  loop = type !== 'mosquito'
   refresh()
 }
 
@@ -198,6 +230,7 @@ function snapshot() {
     active,
     solo,
     spatial,
+    loop,
   }
 }
 function remember() {
@@ -216,7 +249,7 @@ function restore(from, to) {
   changed()
   to.push(snapshot())
   pause()
-  ;({ project, active, solo, clock, spatial } = from.pop())
+  ;({ project, active, solo, clock, spatial, loop } = from.pop())
   refresh()
 }
 $('menuUndo').onclick = $('undo').onclick = () => restore(history, future)
@@ -224,11 +257,15 @@ $('menuRedo').onclick = $('redo').onclick = () => restore(future, history)
 
 let stage
 function select(id) {
-  if (active !== id) changed()
+  if (active !== id) {
+    practicing = false
+    changed()
+  }
   active = id
   updateInspector()
   updateTracks()
   revealTrack()
+  updateSkit()
   stage.draw()
 }
 function revealTrack() {
@@ -246,7 +283,52 @@ function drawClock() {
   $('cursor').style.left = ticks.offsetLeft + ticks.clientWidth * (clock / scaleLength()) + 'px'
   $('cursor').hidden = !project.tracks.length
   readPosition()
+  updateSkit()
   stage.draw()
+}
+function updateSkit() {
+  if ($('skit').hidden) return
+  const line = lineAt(project.tracks, clock, solo)
+  const captions = $('captions')
+  $('practice').hidden = playing
+  captions.hidden = !playing || !line
+  if (playing && line) {
+    const speaker = captions.firstElementChild
+    if (speaker.textContent !== line.name) speaker.textContent = line.name
+    speaker.style.color = line.color
+    if (captions.lastElementChild.textContent !== line.text) captions.lastElementChild.textContent = line.text
+  }
+  if (!playing) {
+    $('watch').querySelector('span').textContent = practicing ? '试听这段' : clock >= total() ? '再听一次' : clock ? '从头播放' : '播放小品'
+    $('tryFlight').querySelector('span').textContent = practicing ? '退出练习' : '改飞行路线'
+    $('flightHint').hidden = !practicing
+    $('tryFlight').disabled = !project.tracks.some((a) => a.part === 'mosquito' && a.stops)
+  } else $('flightHint').hidden = true
+}
+$('watch').onclick = () => {
+  const a = current()
+  solo = null
+  updateInspector()
+  updateTracks()
+  redrawMode()
+  if (practicing && a?.stops) {
+    const focus = clamp(clock, a.start, a.start + duration(a))
+    const span = previewSpan(project.tracks, focus, total())
+    seek(span.start)
+    preview = span
+  } else seek(0)
+  toggle()
+}
+$('tryFlight').onclick = () => {
+  if (practicing) {
+    practicing = false
+    return updateSkit()
+  }
+  const a = project.tracks.find((t) => t.part === 'mosquito' && t.stops)
+  if (!a) return
+  select(a.id)
+  practicing = true
+  pickEndpoint(a.stops.length > 1 ? 3 : 2)
 }
 function redrawMode() {
   document.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('active', +b.dataset.mode === +spatial))
@@ -255,6 +337,12 @@ function redrawMode() {
   $('export').title = '导出当前试听效果 · ' + (spatial ? '空间声' : '居中') + (solo ? ' · 仅独听角色' : '')
 }
 function refresh() {
+  practicing = false
+  preview = null
+  $('flightHint').hidden = true
+  $('skit').hidden = !project.tracks.some((a) => a.part)
+  document.querySelector('.guide').hidden = !$('skit').hidden
+  $('loop').setAttribute('aria-pressed', loop)
   clock = clamp(clock, 0, total())
   if (!current()) active = project.tracks[0]?.id || null
   $('projectTitle').textContent = project.name
@@ -285,6 +373,7 @@ function reschedule() {
 }
 function pause() {
   clock = timeNow()
+  preview = null
   playing = false
   cancelAnimationFrame(frame)
   live?.stop()
@@ -295,6 +384,12 @@ function pause() {
 }
 function tick() {
   clock = timeNow()
+  if (preview && clock >= preview.end) {
+    const { focus } = preview
+    pause()
+    seek(focus)
+    return
+  }
   const isolated = project.tracks.find((a) => a.id === solo)
   if (clock >= (isolated ? isolated.start + duration(isolated) : total())) {
     if (!loop) return pause()
@@ -327,6 +422,7 @@ async function toggle() {
   }
 }
 function seek(seconds) {
+  preview = null
   clock = clamp(seconds, 0, total())
   if (playing) reschedule()
   drawClock()
@@ -352,21 +448,23 @@ function pickEndpoint(index) {
   const a = current()
   if (!a?.to) return
   pause()
-  seek(a.start + duration(a) * [0, 1, 0.5][index])
+  seek(a.start + duration(a) * pathControls(a).find((item) => item.index === index).at)
 }
-for (const b of document.querySelectorAll('[data-end]')) b.onclick = () => pickEndpoint(+b.dataset.end)
 $('motion').onclick = () => {
   const a = current()
   remember()
+  practicing = false
   if (a.to) {
     a.from = position(a, clock)
     a.to = null
     a.via = null
+    a.stops = null
   } else {
     a.to = bounded([a.from[0] > 0 ? a.from[0] - 2.6 : a.from[0] + 2.6, a.from[1], a.from[2] - 0.6])
     pickEndpoint(0)
   }
   updateInspector()
+  updateSkit()
   live?.adjust(a)
   stage.draw()
 }
@@ -374,19 +472,22 @@ let edit
 function beginMove() {
   remember()
   const a = current()
-  edit = { from: a.from, to: a.to, via: a.via, base: position(a, clock), end: playing ? -1 : endpoint() }
+  edit = { from: a.from, to: a.to, via: a.via, stops: a.stops, base: position(a, clock), end: playing ? -1 : endpoint() }
 }
 function move(point) {
   const a = current()
   if (!edit || !a) return
   if (!edit.to || edit.end === 0) a.from = bounded(point)
   else if (edit.end === 1) a.to = bounded(point)
-  else if (edit.end === 2) a.via = bounded(point)
+  else if (edit.stops && edit.end >= 2) {
+    a.stops = edit.stops.map((s, i) => (i === edit.end - 2 ? { ...s, point: bounded(point) } : s))
+  } else if (edit.end === 2) a.via = bounded(point)
   else {
     const shift = (p) => bounded(p.map((v, i) => v + point[i] - edit.base[i]))
     a.from = shift(edit.from)
     a.to = shift(edit.to)
     if (edit.via) a.via = shift(edit.via)
+    if (edit.stops) a.stops = edit.stops.map((s) => ({ ...s, point: shift(s.point) }))
   }
   live?.adjust(a)
   readPosition()
@@ -495,6 +596,18 @@ function updateInspector() {
   $('listen').title = solo === a.id ? '退出独听' : '从开头独听这段声音'
   $('motion').setAttribute('aria-checked', !!a.to)
   $('ends').hidden = !a.to
+  $('ends').classList.toggle('multi', !!a.stops)
+  $('ends').replaceChildren()
+  for (const item of pathControls(a)) {
+    const b = el('button', $('ends'), '', item.label)
+    b.dataset.end = item.index
+    b.onclick = () => pickEndpoint(item.index)
+    if (a.stops) {
+      const moment = Math.round((a.start + duration(a) * item.at) * 100) / 100 + 's'
+      b.title = '定位到' + (item.index > 1 ? '途经点 ' : '') + item.label + ' · ' + moment
+      el('small', b, '', moment)
+    }
+  }
   $('start').value = a.start.toFixed(2)
   showVolume(a)
   readPosition()
@@ -730,6 +843,15 @@ async function decode(filename, data) {
   for (let i = 0; i < peaks.length; i++) peaks[i] /= max
   return { buffer, filename, data, peaks }
 }
+async function monoAsset(name, samples, rate) {
+  const bytes = new Uint8Array(pcmWav([samples], rate))
+  let data = ''
+  // 按 3 的倍数分段，只有末段会出现 Base64 补位。
+  for (let i = 0; i < bytes.length; i += 0x6000) {
+    data += btoa(String.fromCharCode(...bytes.subarray(i, i + 0x6000)))
+  }
+  return decode(name, data)
+}
 async function loadFile(file) {
   if (file.size > 80 * 1024 * 1024) throw new Error('单个文件最大支持 80 MB')
   const data = await new Promise((resolve, reject) => {
@@ -809,6 +931,7 @@ async function importFiles(list, id = null) {
       if (!a) return
       remember()
       a.audio = sounds[0]
+      delete a.part
       a.start = Math.min(a.start, 600 - duration(a))
       a.icon = 'audio-lines'
       if (solo) solo = id
@@ -861,6 +984,7 @@ function projectData() {
     format: 'voice-stage-1',
     name: project.name,
     spatial,
+    loop,
     room: project.room,
     tracks,
     assets: assets.map(({ filename, data }) => ({ filename, data })),
@@ -884,7 +1008,8 @@ async function readProject(data, draft = false) {
       !Number.isFinite(a.start) ||
       !Number.isFinite(a.db) ||
       !palette.includes(a.color) ||
-      !['mic', 'footprints', 'cloud-rain', 'audio-lines'].includes(a.icon) ||
+      !['mic', 'footprints', 'cloud-rain', 'audio-lines', 'mosquito', 'hand'].includes(a.icon) ||
+      (a.stops != null && (!a.to || a.via)) ||
       typeof a.name !== 'string'
     )
       throw Error()
@@ -898,6 +1023,8 @@ async function readProject(data, draft = false) {
       from: bounded(a.from),
       to: a.to ? bounded(a.to) : null,
       via: a.to && a.via ? bounded(a.via) : null,
+      ...(a.stops != null ? { stops: pathStops(a.stops) } : {}),
+      ...(typeof a.part === 'string' && Object.hasOwn(parts, a.part) ? { part: a.part } : {}),
       start: clamp(a.start, 0, 600 - audio.buffer.duration),
       db: clamp(a.db, -36, 12),
       icon: a.icon,
@@ -917,6 +1044,7 @@ async function loadProject(file) {
     project = next
     clock = 0
     spatial = data.spatial !== false
+    loop = data.loop !== false
     solo = null
     active = project.tracks[0]?.id
     refresh()
@@ -1003,6 +1131,7 @@ function readStage() {
       name: project.name, selected: active ?? null, room: project.room,
       tracks: project.tracks.map((a) => ({
         id: a.id, name: a.name, from: a.from, to: a.to, via: a.via ?? null,
+        ...(a.stops ? { stops: a.stops } : {}),
         db: a.db, start: a.start, mute: a.mute, duration: duration(a),
       })),
     },
@@ -1047,6 +1176,14 @@ async function init(draft, bridge) {
     $('clipType').add(new Option(files[key], key))
   }
   $('clipType').value = 'lin'
+  const spoken = await decode('三.mp3', three)
+  const rate = spoken.buffer.sampleRate
+  ;[samples.xiaoya, samples.laowang, samples.mosquito, samples.slap] = await Promise.all([
+    decode('小雅对白.mp3', xiaoya),
+    decode('老王对白.mp3', laowang),
+    monoAsset('蚊子飞行.wav', mosquitoAudio(rate, spoken.buffer.getChannelData(0)), rate),
+    monoAsset('拍手声.wav', clapAudio(rate), rate),
+  ])
   stage = createStage($('scene'), {
     state: () => ({ tracks: project.tracks, active, playing, time: clock, endpoint: endpoint(), solo }),
     select,
@@ -1063,8 +1200,9 @@ async function init(draft, bridge) {
     active = project.tracks[data.selected]?.id
     clock = data.time
     spatial = data.spatial
+    loop = data.loop !== false
     refresh()
-  } else loadDemo('rain')
+  } else loadDemo('mosquito')
   ready = true
   if (bridge) {
     host = bridge

@@ -191,6 +191,8 @@ header {
 }
 #menu {
   position: absolute;
+  overflow: auto;
+  max-height: calc(100dvh - 70px);
   top: 42px;
   left: 10px;
   width: 202px;
@@ -348,6 +350,89 @@ canvas.webgl,
   width: 15px;
   height: 15px;
 }
+#skit {
+  position: absolute;
+  z-index: 2;
+  bottom: 9px;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+#flightHint {
+  position: absolute;
+  z-index: 1;
+  top: 23px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #ffd49b;
+  text-shadow: 0 2px 3px #060b19;
+  pointer-events: none;
+  white-space: nowrap;
+  font-size: 13px;
+}
+@container (max-width: 710px) {
+  #flightHint {
+    top: 55px;
+    font-size: 12px;
+  }
+}
+#practice, #captions {
+  display: flex;
+  align-items: center;
+  border-radius: 12px;
+  border: 1px solid #ffffff20;
+  background: #101925ee;
+  box-shadow: 0 5px 18px #040a1755;
+}
+#practice {
+  pointer-events: auto;
+  gap: 4px;
+  padding: 4px;
+}
+#practice button {
+  font-size: 13px;
+  padding: 7px 12px;
+}
+#watch {
+  background: var(--mint);
+  color: #08312e;
+  font-weight: 600;
+}
+#watch:hover {
+  background: #97f8df;
+}
+#resetSkit {
+  color: #b7c5d6;
+}
+#captions {
+  gap: 12px;
+  padding: 9px 16px;
+  font-size: 16px;
+  white-space: nowrap;
+}
+#captions strong {
+  max-width: 20vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 14px;
+}
+@container (max-width: 500px) {
+  #practice button {
+    font-size: 12px;
+    padding: 7px;
+    gap: 4px;
+  }
+  #captions {
+    font-size: 14px;
+    gap: 7px;
+    padding: 8px 10px;
+  }
+}
+@container (max-width: 330px) {
+  #practice svg {
+    display: none;
+  }
+}
 .marker,
 .handle,
 .node,
@@ -411,7 +496,7 @@ canvas.webgl,
   border: 1px solid #ffffff28;
   box-shadow: 0 3px 12px #05081044;
 }
-.selected .tag {
+.selected .tag, .sounding .tag {
   color: var(--c);
   border-color: color-mix(in srgb, var(--c) 66%, transparent);
 }
@@ -457,6 +542,17 @@ canvas.webgl,
   font-size: 11px;
   border: 0;
   padding: 2px 5px;
+}
+.target.numbered:after {
+  display: none;
+}
+.target.numbered .tag {
+  font-size: 12px;
+  background: none;
+  box-shadow: none;
+}
+.target.numbered:hover {
+  background: #374253;
 }
 aside {
   grid-area: 1 / 2;
@@ -581,6 +677,21 @@ section {
 }
 #ends .active {
   color: var(--c);
+}
+#ends.multi {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+#ends.multi button {
+  flex-direction: column;
+  gap: 0;
+  padding: 3px;
+  font-size: 12px;
+}
+#ends.multi small {
+  font-variant-numeric: tabular-nums;
+  font-size: 10px;
+  opacity: 0.85;
 }
 #axes > div {
   margin-top: 16px;
@@ -901,6 +1012,7 @@ footer {
   background: #eef7ff;
 }
 #notice {
+  pointer-events: none;
   position: fixed;
   bottom: calc(var(--end) + 12px);
   left: 50%;
@@ -914,6 +1026,14 @@ footer {
   box-shadow: 0 5px 25px #0005;
   max-width: 90vw;
   font-size: 13px;
+}
+@media (min-width: 801px) {
+  body:has(#skit:not([hidden])) #notice {
+    bottom: calc(var(--end) + 62px);
+  }
+  body[data-top]:has(#skit:not([hidden])) #notice {
+    bottom: 62px;
+  }
 }
 dialog {
   width: min(370px, 92vw);
@@ -1002,6 +1122,27 @@ dialog .primary {
   .glass {
     top: 8px;
   }
+  #flightHint {
+    top: 14px;
+  }
+  #ends.multi button {
+    flex-direction: row;
+    gap: 4px;
+    padding: 4px 0;
+  }
+  #ends.multi small {
+    font-size: 9px;
+  }
+  #editor:has(#ends.multi) #axes > div {
+    margin-top: 4px;
+  }
+  #editor:has(#ends.multi) section {
+    margin-top: 6px;
+    padding-top: 6px;
+  }
+  #editor:has(#ends.multi) .source {
+    margin-top: 5px;
+  }
   .guide {
     bottom: 6px;
     font-size: 11px;
@@ -1009,6 +1150,18 @@ dialog .primary {
   .tag {
     padding: 2px 7px;
     font-size: 12px;
+  }
+}
+@media (min-width: 801px) and (max-height: 805px) {
+  :root:has(#skit:not([hidden])) {
+    --visible-tracks: 4;
+    --row: clamp(28px, 10dvh - 27px, 37px);
+  }
+  @container (max-width: 710px) {
+    #flightHint {
+      top: auto;
+      bottom: 56px;
+    }
   }
 }
 @media (max-width: 1060px) {
@@ -1036,6 +1189,9 @@ dialog .primary {
   }
 }
 @media (max-width: 800px) {
+  :root:has(#skit:not([hidden])) {
+    --visible-tracks: 4;
+  }
   :root {
     --names: 138px;
     --r: 10px;
@@ -1266,7 +1422,10 @@ dialog .primary {
     display: none;
   }
   #projectTitle {
-    max-width: 16vw;
+    max-width: min(28vw, 100vw - 265px);
+  }
+  header:has(#arrange:not([hidden])) #projectTitle {
+    max-width: min(25vw, 100vw - 286px);
   }
   #export {
     font-size: 11px;

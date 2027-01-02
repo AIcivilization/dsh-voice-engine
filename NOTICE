@@ -26,6 +26,9 @@ Qwen3-TTS 1.7B 使用 VoiceDesign 和 Base（https://github.com/QwenLM/Qwen3-TTS
 lib/engine/samples/*.mp3 由本项目用对应的本机模型合成，供下载前试听。
 lib/engine/samples/valley.wav 是本项目用 Ming 文字设计生成的合成语音，供本机模型作参考。
 
+声音舞台示例《别动，有蚊子！》的三个虚构角色使用 Sound 合成的普通话对白，
+经过剪辑、调音后随软件提供。振翅声和拍手声由舞台在本地合成。
+
 工作台读取 Word 文档使用 fflate（https://github.com/101arrowz/fflate）。
 
 MIT License

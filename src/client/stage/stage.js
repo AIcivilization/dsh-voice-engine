@@ -1,5 +1,6 @@
 import * as T from 'three'
-import { clamp, position, duration, midpoint, onPath } from './mix'
+import { maxPathStops } from '../../../lib/stage-plan.js'
+import { clamp, position, duration, pathControls, onPath } from './mix'
 const vec = (x, y, z) => new T.Vector3(x, y, z)
 const deck = -0.95
 const flat = (color, opacity = 1) =>
@@ -228,9 +229,9 @@ export function createStage(root, api) {
   for (let x = -5; x <= 5; x++) {
     lines(elevation, [vec(x, -3, 0), vec(x, 3, 0)], 0x85aacd, 0.16)
   }
-  const targets = ['起点', '终点', '途经点'].map((name, index) => {
+  const targets = Array.from({ length: maxPathStops + 2 }, (_, index) => {
     const target = dom(root, 'node target')
-    const label = dom(target, 'tag', name)
+    const label = dom(target, 'tag')
     target.hidden = true
     target.onpointerdown = (e) => {
       api.pickEndpoint(index)
@@ -238,7 +239,7 @@ export function createStage(root, api) {
     }
     return { target, label }
   })
-  const points = Array.from({ length: 49 }, () => new T.Vector3())
+  const points = Array.from({ length: 97 }, () => new T.Vector3())
   const path = lines(scene, points, 0xffffff, 0.97, false, true)
   const pointer = mesh(scene, new T.ConeGeometry(0.075, 0.21, 12), flat(0xffffff))
   const perspective = new T.PerspectiveCamera(30, 1, 0.1, 110)
@@ -276,6 +277,9 @@ export function createStage(root, api) {
       camera.aspect = width / height
       camera.fov = (2 * Math.atan(height / (2 * unit * radius)) * 180) / Math.PI
     }
+    // 给小品字幕和练习按钮留出舞台底部的空间。
+    if (document.getElementById('skit').hidden) camera.clearViewOffset()
+    else camera.setViewOffset(width, height, 0, 14, width, height)
     camera.position.setFromSphericalCoords(radius, Math.PI / 2 - pitch, yaw).add(center)
     camera.up.set(-Math.sin(yaw) * Math.sin(pitch), Math.cos(pitch), -Math.cos(yaw) * Math.sin(pitch))
     camera.lookAt(center)
@@ -316,12 +320,13 @@ export function createStage(root, api) {
     }
     nodes.clear()
     for (const a of api.state().tracks) nodes.set(a.id, createNode(a))
+    if (width) updateCamera()
     draw()
   }
   function draw() {
     if (!width) return
     const { tracks, active, playing, time, endpoint, solo } = api.state()
-    const small = width < 650
+    const small = width < 650 || height < 395
     for (const { p, label } of directions) {
       const here = screen(p)
       label.hidden = mode === 2 || (pitch < 0.14 && Math.abs(p.x * Math.cos(yaw) - p.z * Math.sin(yaw)) < 1)
@@ -358,7 +363,7 @@ export function createStage(root, api) {
       ball.scale.setScalar(size / (0.4 * scalePx))
       const { halo, pulse, glow, sphere } = ball.userData
       halo.visible = chosen
-      pulse.visible = sounding
+      pulse.visible = intensity > 0.01
       pulse.scale.setScalar(1.09 + intensity * 0.48)
       pulse.material.opacity = 0.25 + intensity * 0.47
       glow.material.opacity = muted ? 0.08 : 0.32 + intensity * 0.56
@@ -367,6 +372,7 @@ export function createStage(root, api) {
       linePoints(pole, floor.position, p)
       node.classList.toggle('selected', chosen)
       node.classList.toggle('silent', !!muted)
+      node.classList.toggle('sounding', intensity > 0.02)
       node.style.zIndex = chosen ? 4 : 2
       node.style.width = node.style.height = 2 * size + 'px'
       symbol.style.width = symbol.style.height = size * 1.05 + 'px'
@@ -374,29 +380,40 @@ export function createStage(root, api) {
       handle.hidden = !chosen
       place(node, here.x, here.y)
       place(handle, here.x > width - 65 ? -19 : 2 * size + 20, size)
-      place(tag, size, here.y + size + 42 > height - 18 ? -19 : 2 * size + 19)
+      const tagAbove = here.y + size + 42 > height - 18 || (p.y > 1 && !a.to && here.y > size + 36 && scalePx < 58)
+      const side = here.x < width / 2 ? -1 : 1
+      if (height < 410 && width > 470 && !a.to && !chosen && Math.abs(here.x - width / 2) + size + 82 < width / 2) {
+        place(tag, size + side * (size + 35), size)
+      } else place(tag, size, tagAbove ? -19 : 2 * size + 19)
       if (other) {
-        points.forEach((v, i) => v.fromArray(onPath(a, i / 48)))
+        points.forEach((v, i) => v.fromArray(onPath(a, i / (points.length - 1))))
         path.material.color.set(a.color)
         path.geometry.setFromPoints(points)
         path.geometry.computeBoundingSphere()
         path.computeLineDistances()
         path.visible = true
-        pointer.visible = points[11].distanceTo(points[13]) > 0.03
-        pointer.position.copy(points[12])
-        pointer.quaternion.setFromUnitVectors(vec(0, 1, 0), points[13].clone().sub(points[11]).normalize())
+        const arrow = (points.length - 1) / 4
+        const direction = points[arrow + 1].clone().sub(points[arrow - 1])
+        pointer.visible = direction.length() > 0.015
+        pointer.position.copy(points[arrow])
+        pointer.quaternion.setFromUnitVectors(vec(0, 1, 0), direction.normalize())
         pointer.material.color.set(a.color)
         pointer.scale.setScalar(Math.max(1, 55 / unit))
         if (!playing) {
-          const positions = [a.from, a.to, midpoint(a)]
-          targets.forEach(({ target, label }, index) => {
+          pathControls(a).forEach(({ index, point, label: caption }) => {
             if (endpoint === index) return
-            const tip = screen(vec(...positions[index]))
+            const { target, label } = targets[index]
+            const tip = screen(vec(...point))
             if (Math.hypot(here.x - tip.x, here.y - tip.y) < size + 14) return
+            const numbered = !!a.stops && index > 1
+            target.classList.toggle('numbered', numbered)
+            label.textContent = small && a.stops ? caption[0] : caption
+            target.title = '拖动' + (numbered ? '途经点 ' : '') + caption
             target.style.setProperty('--c', a.color)
             target.hidden = false
             place(target, tip.x, tip.y)
-            place(label, 12, tip.y > height - 65 ? -13 : 37)
+            if (a.stops && index <= 1) place(label, tip.x < width / 2 ? -15 : 37, 11)
+            else place(label, 11, numbered ? 11 : tip.y > height - 65 ? -13 : 37)
             target.style.zIndex = 3
           })
         }

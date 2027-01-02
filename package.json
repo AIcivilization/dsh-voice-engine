@@ -1,6 +1,6 @@
 {
   "name": "dsh-voice-engine",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "description": "AI 配音导演根据上下文逐句设计语气和节奏。克隆声音后，可选词调重音、加停顿，对比试听原声和导演版。支持 VoxCPM2、小米 MiMo 和 Fish Audio Drama 3。另有朗读、本机转写、翻译配音和有声书。 AI Voice Director guides tone and pacing line by line. Clone a voice, mark words for emphasis or pauses, and compare takes with VoxCPM2, Xiaomi MiMo or Fish Audio Drama 3. Includes local transcription, dubbing and audiobooks.",
   "keywords": [
     "dsh-plugin",

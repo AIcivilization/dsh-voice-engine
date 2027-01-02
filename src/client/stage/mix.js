@@ -10,18 +10,57 @@ export function midpoint(actor) {
   return actor.via || actor.from.map((v, i) => (v + actor.to[i]) * 0.5)
 }
 
-// Two quadratic segments meet at the exact halfway cue with a shared tangent.
+// 0 和 1 始终表示起点和终点，编号 2 起是按时间排列的途经点。
+export function pathControls(a) {
+  if (!a.to) return []
+  const inner = a.stops || [{ at: 0.5, point: midpoint(a) }]
+  return [
+    { index: 0, at: 0, point: a.from, label: '起点' },
+    ...inner.map(({ at, point }, i) => ({ index: i + 2, at, point, label: a.stops ? String(i + 1) : '途经点' })),
+    { index: 1, at: 1, point: a.to, label: '终点' },
+  ]
+}
+
 // Limit the tangent so the curve, like its handles, stays inside the stage.
-export function onPath(actor, t) {
-  const { from, to, via } = actor
-  if (!via) return from.map((v, i) => v + (to[i] - v) * t)
-  const delta = to.map((v, i) => (v - from[i]) * 0.25)
+function tangentScale(via, delta) {
   const r2 = delta[0] ** 2 + delta[2] ** 2
   const dot = Math.abs(via[0] * delta[0] + via[2] * delta[2])
   const margin = Math.max(0, 4.55 ** 2 - via[0] ** 2 - via[2] ** 2)
   const horizontal = r2 > 0 ? (Math.sqrt(dot ** 2 + r2 * margin) - dot) / r2 : 1
   const vertical = delta[1] ? (3 - Math.abs(via[1])) / Math.abs(delta[1]) : 1
-  const scale = Math.min(1, horizontal, vertical)
+  return Math.min(1, horizontal, vertical)
+}
+
+// 分段三次贝塞尔曲线。相邻两段共用同一个切向速度，飞过途经点时不会突然停住。
+function throughStops({ from, to, stops }, t) {
+  let i = 0
+  while (i < stops.length && t > stops[i].at) i++
+  const left = stops[i - 1] || { at: 0, point: from }
+  const right = stops[i] || { at: 1, point: to }
+  const span = right.at - left.at
+  const u = (t - left.at) / span
+  function handle(index, sign) {
+    const prev = stops[index - 1] || { at: 0, point: from }
+    const next = stops[index + 1] || { at: 1, point: to }
+    const stop = stops[index]
+    const longer = Math.max(next.at - stop.at, stop.at - prev.at)
+    const delta = next.point.map((v, k) => (v - prev.point[k]) * longer / (3 * (next.at - prev.at)))
+    const scale = tangentScale(stop.point, delta) * sign * span / longer
+    return stop.point.map((v, k) => v + delta[k] * scale)
+  }
+  const p = i ? handle(i - 1, 1) : from
+  const q = i < stops.length ? handle(i, -1) : to
+  const v = 1 - u
+  return left.point.map((x, k) => x * v ** 3 + 3 * p[k] * u * v * v + 3 * q[k] * u * u * v + right.point[k] * u ** 3)
+}
+
+// Two quadratic segments meet at the exact halfway cue with a shared tangent.
+export function onPath(actor, t) {
+  if (actor.stops) return throughStops(actor, t)
+  const { from, to, via } = actor
+  if (!via) return from.map((v, i) => v + (to[i] - v) * t)
+  const delta = to.map((v, i) => (v - from[i]) * 0.25)
+  const scale = tangentScale(via, delta)
   const u = 2 * t - 1
   const edge = u < 0 ? from : to
   return via.map((v, i) => v + (edge[i] - v) * u * u + 2 * scale * delta[i] * u * (1 - Math.abs(u)))
@@ -185,26 +224,31 @@ export async function renderWav(scene, spatial, solo) {
   const ctx = new OfflineAudioContext(2, length, rate)
   mix(ctx, scene, 0, spatial, solo, 0)
   const buffer = await ctx.startRendering()
-  const data = new ArrayBuffer(44 + 4 * length)
+  return new Blob([pcmWav([buffer.getChannelData(0), buffer.getChannelData(1)], rate)], { type: 'audio/wav' })
+}
+
+export function pcmWav(channels, rate) {
+  const length = channels[0].length
+  const stride = 2 * channels.length
+  const data = new ArrayBuffer(44 + stride * length)
   const view = new DataView(data)
   const write = (offset, str) => [...str].forEach((char, i) => view.setUint8(offset + i, char.charCodeAt()))
   const u16 = (offset, n) => view.setUint16(offset, n, true)
   const u32 = (offset, n) => view.setUint32(offset, n, true)
   write(0, 'RIFF')
-  u32(4, 36 + 4 * length)
+  u32(4, 36 + stride * length)
   write(8, 'WAVEfmt ')
   u32(16, 16)
   u16(20, 1)
-  u16(22, 2)
+  u16(22, channels.length)
   u32(24, rate)
-  u32(28, rate * 4)
-  u16(32, 4)
+  u32(28, rate * stride)
+  u16(32, stride)
   u16(34, 16)
   write(36, 'data')
-  u32(40, 4 * length)
-  for (let ch = 0; ch < 2; ch++) {
-    const samples = buffer.getChannelData(ch)
-    for (let i = 0; i < length; i++) view.setInt16(44 + 4 * i + ch * 2, Math.round(clamp(samples[i], -1, 1) * 32767), true)
+  u32(40, stride * length)
+  for (const [ch, samples] of channels.entries()) {
+    for (let i = 0; i < length; i++) view.setInt16(44 + stride * i + ch * 2, Math.round(clamp(samples[i], -1, 1) * 32767), true)
   }
-  return new Blob([data], { type: 'audio/wav' })
+  return data
 }

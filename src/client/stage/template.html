@@ -19,7 +19,7 @@
       </div>
       <div class="project">
         <button id="projects" aria-haspopup="true" aria-expanded="false">
-          <span id="projectTitle">雨夜重逢</span><i data-lucide="chevron-down"></i>
+          <span id="projectTitle">别动，有蚊子！</span><i data-lucide="chevron-down"></i>
         </button>
         <div id="menu" hidden>
           <button id="menuUndo"><i data-lucide="undo-2"></i>撤销</button
@@ -30,6 +30,7 @@
           <button id="menuResetLayout"><i data-lucide="panels-top-left"></i>恢复默认布局</button>
           <hr />
           <small>示例舞台</small>
+          <button data-demo="mosquito"><i data-lucide="bug-play"></i>别动，有蚊子！</button>
           <button data-demo="rain"><i data-lucide="cloud-rain"></i>雨夜重逢</button>
           <button data-demo="people"><i data-lucide="users"></i>三人试音</button>
         </div>
@@ -62,6 +63,15 @@
           ><span><i data-lucide="move-vertical"></i>拖动箭头升降</span
           ><span><i data-lucide="orbit"></i>拖动空白处旋转视角</span>
         </div>
+        <div id="flightHint" hidden>拖动蚊子改位置，拖动双向箭头调高度</div>
+        <div id="skit" hidden>
+          <div id="captions" hidden><strong></strong><span></span></div>
+          <div id="practice">
+            <button id="watch"><i data-lucide="play"></i><span>播放小品</span></button>
+            <button id="tryFlight"><i data-lucide="move"></i><span>改飞行路线</span></button>
+            <button id="resetSkit" data-demo="mosquito" title="恢复小品原版，可撤销"><i data-lucide="rotate-ccw"></i>恢复原版</button>
+          </div>
+        </div>
         <div id="drop" hidden>松开以添加音轨</div>
       </div>
       <aside id="inspector">
@@ -85,9 +95,7 @@
               <h2>空间位置</h2>
               <button id="motion" role="switch" aria-checked="false" title="设置起点、途经点和终点，播放时声源沿路径自动移动">移动路径<span class="switch"></span></button>
             </div>
-            <div class="segment" id="ends" hidden>
-              <button data-end="0">起点</button><button data-end="2">途经点</button><button data-end="1">终点</button>
-            </div>
+            <div class="segment" id="ends" hidden></div>
             <div id="axes"></div>
           </section>
           <section class="volume">

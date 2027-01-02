@@ -15,10 +15,19 @@ export function setupDirector({ arrange, read, apply }) {
     scope = next
     const one = scope === 'selected'
     const empty = !source.view.tracks.length
+    const insect = source.view.tracks.find(t => t.name === '蚊子' && t.stops?.length === 6)
     single.setAttribute('aria-pressed', one)
     all.setAttribute('aria-pressed', !one)
     $('directorError').hidden = true
-    const ideas = one ? [
+    const ideas = insect && (!one || insect.id === source.view.selected) ? (one ? [
+      ['改从身后飞', '只把第 2 个途经点移到听众正后方两米，与耳朵齐平，保留其他点和时间。'],
+      ['贴近右耳', '只把终点改到听众右耳旁 0.4 米，与耳朵齐平。'],
+      ['飞高一点', '把第 4 个途经点移到听众正上方 3 米，其他点不动。'],
+    ] : [
+      ['左右互换', '把全场所有声源和移动路径的左右位置对调，保留前后、高度和时间。'],
+      ['蚊子绕后', '让蚊子的第 2 个途经点移到听众正后方两米，其他点不变，两个人声都靠近听众一米。'],
+      ['突出对白', '两个人声提高 2 dB，拍手声降低 3 dB，保留走位和时间。'],
+    ]) : one ? [
       ['从背后绕过', '从右后方靠近，经过听众背后，再停在左前方。'],
       ['正前方半米', '固定在听众正前方半米，与耳朵齐平，音量降低 3 dB。'],
       ['向上远去', '从正前方平视高度开始，向右上方逐渐远去。'],

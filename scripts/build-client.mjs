@@ -22,7 +22,7 @@ const [stage, template, css, threeLicense, lucideLicense] = await Promise.all([
     // 保留 Three.js 着色器字符串中的空白，避免在生成的 HTML 里写出行尾空格。
     supported: { 'template-literal': false },
     charset: 'utf8',
-    loader: { '.wav': 'base64' },
+    loader: { '.wav': 'base64', '.mp3': 'base64' },
     legalComments: 'inline',
   }),
   readFile(stageDir + '/template.html', 'utf8'),
