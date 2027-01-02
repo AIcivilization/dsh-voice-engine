@@ -2,11 +2,20 @@
 
 ## 声音舞台 · 在 3D 空间里给角色排走位
 
-**戴上耳机，听一场 30 秒的小品《别动，有蚊子！》。** 小雅压低声音说「嘘……别动。」一只蚊子从右耳后靠近，掠过面前，绕到左边，又飞到头顶。老王和小雅决定数到三，一起拍。你能听出最后一句是谁说的吗？[试听双声道小品](docs/preview/stage/mosquito.m4a)
+**《别动，有蚊子！》** 戴上耳机，听蚊子从右耳后飞到眼前。把飞行路线上的一个点拖到身后，同一声「嗡」会从哪边经过？
+
+<a href="https://raw.githubusercontent.com/AIcivilization/dsh-voice-engine/main/docs/preview/mosquito/sound-stage.mp4">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/preview/stage/mosquito.png">
+    <img src="docs/preview/mosquito/flight.gif" alt="声音舞台演示《别动，有蚊子！》。橙色的蚊子飞过面前、左侧和头顶，拖动第 2 个途经点后，它改从听众身后飞过。点击下载有声版。" width="960">
+  </picture>
+</a>
+
+**[下载有声演示（39 秒 · MP4）](https://raw.githubusercontent.com/AIcivilization/dsh-voice-engine/main/docs/preview/mosquito/sound-stage.mp4)** · [只听小品（30 秒）](docs/preview/stage/mosquito.m4a) · [查看工作台截图](docs/preview/stage/mosquito.png)
+
+动图为静音预览。有声版前 30 秒是完整小品，最后 9 秒演示如何拖动蚊子、试听新路线。留意最后一句台词，听听是谁说的。
 
 打开 **声音工作台 → 声音舞台**，首次进入就能看到这个示例。点「播放小品」，跟着字幕和橙色的蚊子听一遍。播放时切换「居中」和「空间声」，比较同一段声音的方向和距离。示例随软件提供，无需下载模型或配置密钥。
-
-![声音工作台主菜单中的声音舞台，蚊子的六个途经点及小雅、蚊子、老王、拍手声四条音轨](docs/preview/stage/mosquito.png)
 
 **试着让蚊子从身后飞过去。** 点「改飞行路线」，舞台会停在第 2 个途经点（10.48 秒）。把蚊子拖到听众身后，再点「试听这段」。舞台会播放这个点前后约 5 秒，然后回到原处。也可以点第 4 个点，拖动双向箭头，听听从头顶飞过和从耳边飞过有什么不同。点「恢复原版」可以重新开始。
 
